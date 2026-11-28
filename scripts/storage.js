@@ -128,7 +128,7 @@
       root.setAttribute('data-theme', p.theme || 'sky');
 
       // 2. Font family
-      root.setAttribute('data-font', p.font === 'opendyslexic' ? 'opendyslexic' : 'lexend');
+      root.setAttribute('data-font', String(p.font || '').toLowerCase() === 'opendyslexic' ? 'opendyslexic' : 'lexend');
 
       // 3. Dynamic typography CSS variables
       root.style.setProperty('--base-font-size', `${p.fontSize}px`);

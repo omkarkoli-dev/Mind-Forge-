@@ -658,6 +658,8 @@ test('dev server: serves the app, never secrets or source', async () => {
     assert.equal((await request('GET', '/sw.js')).status, 200);
     assert.equal((await request('GET', '/scripts/app.js')).status, 200);
     assert.equal((await request('GET', '/styles/mindforge.css')).status, 200);
+    assert.equal((await request('GET', '/styles/fonts/OpenDyslexic-Regular.woff')).status, 200);
+    assert.equal((await request('GET', '/styles/fonts/OpenDyslexic-Bold.woff')).status, 200);
 
     const hidden = [
       '/.env', '/.env.example', '/.gitignore', '/package.json', '/dev-server.js', '/server/ai-chain.js', '/api/ai.js',

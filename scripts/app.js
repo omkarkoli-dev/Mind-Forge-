@@ -2100,9 +2100,14 @@ A DIMM is a compact circuit board containing RAM chips that snaps directly into 
   function updateHeaderPillLabels(profile) {
     const p = profile || (window.StorageService ? window.StorageService.getProfile() : {});
     const theme = THEME_NAMES[p.theme] ? p.theme : 'sky';
+    const isDys = String(p.font || '').toLowerCase() === 'opendyslexic';
 
     if (dom.themeToggleLabel) dom.themeToggleLabel.textContent = `Theme: ${THEME_NAMES[theme]}`;
-    if (dom.fontToggleLabel) dom.fontToggleLabel.textContent = p.font === 'opendyslexic' ? 'Font: OpenDyslexic' : 'Font: Lexend';
+    if (dom.fontToggleLabel) dom.fontToggleLabel.textContent = isDys ? 'Font: OpenDyslexic' : 'Font: Lexend';
+    if (dom.btnQuickFont) {
+      dom.btnQuickFont.classList.toggle('is-active', isDys);
+      dom.btnQuickFont.setAttribute('aria-pressed', String(isDys));
+    }
 
     dom.quickThemeBtns.forEach((btn) => {
       const on = btn.getAttribute('data-quick-theme') === theme;

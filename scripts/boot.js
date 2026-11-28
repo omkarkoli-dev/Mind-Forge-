@@ -8,7 +8,7 @@
       var p = JSON.parse(raw);
       var root = document.documentElement;
       if (p && p.theme) root.setAttribute('data-theme', p.theme);
-      if (p && p.font === 'opendyslexic') root.setAttribute('data-font', 'opendyslexic');
+      root.setAttribute('data-font', p && String(p.font || '').toLowerCase() === 'opendyslexic' ? 'opendyslexic' : 'lexend');
     }
   } catch (e) { /* private mode or bad JSON: fall back to defaults */ }
 

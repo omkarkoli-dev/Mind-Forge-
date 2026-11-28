@@ -10,7 +10,7 @@
  * Bump VERSION whenever you change CORE_ASSETS. Old caches are deleted on activate.
  */
 
-const VERSION = 'mindforge-2.2.1';
+const VERSION = 'mindforge-2.2.2';
 const SHELL_CACHE = VERSION + '-shell';
 const RUNTIME_CACHE = VERSION + '-runtime';
 const NETWORK_TIMEOUT_MS = 4000;
@@ -20,6 +20,8 @@ const CORE_ASSETS = [
   './index.html',
   './manifest.json',
   './styles/mindforge.css',
+  './styles/fonts/OpenDyslexic-Regular.woff',
+  './styles/fonts/OpenDyslexic-Bold.woff',
   './scripts/boot.js',
   './scripts/ui.js',
   './scripts/storage.js',
@@ -43,7 +45,6 @@ const CORE_ASSETS = [
 // Fetched once at install if online, so the first offline visit still has fonts and flowcharts.
 const CDN_ASSETS = [
   'https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&display=swap',
-  'https://cdn.jsdelivr.net/npm/open-dyslexic@1.0.3/open-dyslexic-regular.min.css',
   'https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js'
 ];
 
