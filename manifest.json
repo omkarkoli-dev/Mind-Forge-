@@ -1,0 +1,51 @@
+{
+  "id": "./",
+  "name": "MindForge: read, think and show what you know",
+  "short_name": "MindForge",
+  "description": "A free learning studio for students with dyslexia: read with spaced text and read-aloud highlighting, sketch and speak your ideas, and show what you know in an oral viva.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#E2EBF3",
+  "theme_color": "#E2EBF3",
+  "orientation": "any",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["education", "accessibility", "productivity"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Read",
+      "short_name": "Read",
+      "description": "Open a lesson with spaced text and read-aloud highlighting",
+      "url": "./#read",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Create",
+      "short_name": "Create",
+      "description": "Sketch and speak an idea, then turn it into a report",
+      "url": "./#create",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Generate",
+      "short_name": "Generate",
+      "description": "Generate explanations, study notes, summaries and quizzes with AI",
+      "url": "./#generate",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Brain gym",
+      "short_name": "Brain gym",
+      "description": "Oral viva, lateral thinking and the letter tracer",
+      "url": "./#gym",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

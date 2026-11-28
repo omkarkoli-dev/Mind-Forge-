@@ -1,0 +1,9 @@
+# Keep secrets and local-only files out of every Vercel upload
+.env
+.env.*
+!.env.example
+dev-server.js
+tests/
+PLAN.md
+AUDIT_REPORT.md
+FEATURES_AND_WORKINGS.md

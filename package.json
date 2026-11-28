@@ -1,0 +1,14 @@
+{
+  "name": "mindforge",
+  "version": "2.2.0",
+  "private": true,
+  "description": "A calmer way to read, think and show what you know. Learning studio for students with dyslexia and ADHD.",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node dev-server.js",
+    "test": "node --test tests/ai-chain.test.js"
+  }
+}
