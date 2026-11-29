@@ -10,6 +10,8 @@
   const STORAGE_KEYS = {
     BRAIN_PROFILE: 'mindforge_brain_profile',
     GEMINI_KEY: 'mindforge_gemini_key',
+    KEY_SESSION_ONLY: 'mindforge_key_session_only',
+    ACCESS_PIN: 'mindforge_site_pin',
     STUDY_STATS: 'mindforge_study_stats',
     ACTIVE_TAB: 'mindforge_active_tab',
     SUPERPOWER_BADGES: 'mindforge_superpower_badges',
@@ -223,26 +225,53 @@
     },
 
     /**
-     * Get user-supplied Gemini API Key
+     * Whether the student's own key is kept only for the current tab session.
+     */
+    isApiKeySessionOnly: function () {
+      try {
+        if (sessionStorage.getItem(STORAGE_KEYS.GEMINI_KEY) && !localStorage.getItem(STORAGE_KEYS.GEMINI_KEY)) return true;
+        return localStorage.getItem(STORAGE_KEYS.KEY_SESSION_ONLY) === '1';
+      } catch (e) {
+        return false;
+      }
+    },
+
+    /**
+     * Get user-supplied Gemini API Key (sessionStorage preferred over localStorage)
      */
     getApiKey: function () {
       try {
-        return localStorage.getItem(STORAGE_KEYS.GEMINI_KEY) || '';
+        return sessionStorage.getItem(STORAGE_KEYS.GEMINI_KEY) || localStorage.getItem(STORAGE_KEYS.GEMINI_KEY) || '';
       } catch (e) {
         return '';
       }
     },
 
     /**
-     * Set user-supplied Gemini API Key
+     * Set user-supplied Gemini API Key (supports session-only mode on shared computers)
      */
-    setApiKey: function (key) {
+    setApiKey: function (key, options) {
       try {
         const trimmed = (key || '').trim();
+        const sessionOnly = options && typeof options.sessionOnly === 'boolean'
+          ? options.sessionOnly
+          : this.isApiKeySessionOnly();
+        try {
+          if (sessionOnly) localStorage.setItem(STORAGE_KEYS.KEY_SESSION_ONLY, '1');
+          else localStorage.removeItem(STORAGE_KEYS.KEY_SESSION_ONLY);
+        } catch (e) { /* ignore pref write */ }
+
         if (trimmed) {
-          localStorage.setItem(STORAGE_KEYS.GEMINI_KEY, trimmed);
+          if (sessionOnly) {
+            try { sessionStorage.setItem(STORAGE_KEYS.GEMINI_KEY, trimmed); } catch (e) { /* ignore */ }
+            localStorage.removeItem(STORAGE_KEYS.GEMINI_KEY);
+          } else {
+            localStorage.setItem(STORAGE_KEYS.GEMINI_KEY, trimmed);
+            try { sessionStorage.removeItem(STORAGE_KEYS.GEMINI_KEY); } catch (e) { /* ignore */ }
+          }
         } else {
           localStorage.removeItem(STORAGE_KEYS.GEMINI_KEY);
+          try { sessionStorage.removeItem(STORAGE_KEYS.GEMINI_KEY); } catch (e) { /* ignore */ }
         }
         window.dispatchEvent(new CustomEvent('geminiKeyUpdated', { detail: { hasKey: Boolean(trimmed) } }));
       } catch (e) {
@@ -254,7 +283,26 @@
      * Clear stored Gemini API Key
      */
     clearApiKey: function () {
-      this.setApiKey('');
+      this.setApiKey('', { sessionOnly: this.isApiKeySessionOnly() });
+    },
+
+    /**
+     * Optional site access PIN (kept only in sessionStorage for this tab)
+     */
+    getAccessPin: function () {
+      try { return sessionStorage.getItem(STORAGE_KEYS.ACCESS_PIN) || ''; } catch (e) { return ''; }
+    },
+
+    setAccessPin: function (pin) {
+      try {
+        const clean = String(pin || '').trim();
+        if (clean) sessionStorage.setItem(STORAGE_KEYS.ACCESS_PIN, clean);
+        else sessionStorage.removeItem(STORAGE_KEYS.ACCESS_PIN);
+      } catch (e) { /* private mode */ }
+    },
+
+    clearAccessPin: function () {
+      this.setAccessPin('');
     },
 
     /**

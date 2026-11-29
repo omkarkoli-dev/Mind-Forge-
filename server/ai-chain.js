@@ -8,7 +8,7 @@
  * All keys are read from environment variables on the server. They never reach the browser, never appear in
  * URLs, and are redacted from every error message that leaves this module.
  *
- * Normalised request:   { prompt, image?: { mime, data }, temperature, maxOutputTokens, json, provider?, exclude?: ['gemini'] }
+ * Normalised request:   { prompt, systemInstruction?, image?: { mime, data }, temperature, maxOutputTokens, json, provider?, exclude?: ['gemini'] }
  *                         (exclude = providers to skip, used when the browser could not read an earlier answer)
  *                         (provider = specific provider id to use instead of the full fallback chain)
  * Success:              { ok: true,  text, provider, model, finishReason, attempts }
@@ -236,7 +236,9 @@ function thinkingFor(model) {
 }
 
 async function callGemini(p, model, req, ctx, extras) {
-  const parts = [{ text: req.prompt }];
+  const sys = typeof req.systemInstruction === 'string' ? req.systemInstruction.trim() : '';
+  const promptText = sys && extras.plain ? `${sys}\n\n${req.prompt}` : req.prompt;
+  const parts = [{ text: promptText }];
   if (req.image) parts.push({ inline_data: { mime_type: req.image.mime, data: req.image.data } });
 
   const generationConfig = { temperature: req.temperature, maxOutputTokens: req.maxOutputTokens };
@@ -246,10 +248,15 @@ async function callGemini(p, model, req, ctx, extras) {
     if (t && !extras.noThinking) generationConfig.thinkingConfig = t;
   }
 
+  const payload = { contents: [{ parts }], generationConfig };
+  if (sys && !extras.plain) {
+    payload.systemInstruction = { parts: [{ text: sys }] };
+  }
+
   const res = await ctx.fetch(`${p.base}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': p.key },
-    body: JSON.stringify({ contents: [{ parts }], generationConfig }),
+    body: JSON.stringify(payload),
     signal: ctx.signal
   });
 
@@ -277,6 +284,7 @@ function contentToText(content) {
 }
 
 async function callOpenAICompatible(p, model, req, ctx, extras) {
+  const sys = typeof req.systemInstruction === 'string' ? req.systemInstruction.trim() : '';
   const userContent = req.image
     ? [
         { type: 'text', text: req.prompt },
@@ -284,9 +292,19 @@ async function callOpenAICompatible(p, model, req, ctx, extras) {
       ]
     : req.prompt;
 
+  const messages = [];
+  if (sys && !extras.plain) messages.push({ role: 'system', content: sys });
+  messages.push({ role: 'user', content: sys && extras.plain ? `${sys}\n\n${req.prompt}` : userContent });
+  if (sys && extras.plain && req.image) {
+    messages[messages.length - 1].content = [
+      { type: 'text', text: `${sys}\n\n${req.prompt}` },
+      { type: 'image_url', image_url: { url: `data:${req.image.mime};base64,${req.image.data}` } }
+    ];
+  }
+
   const body = {
     model,
-    messages: [{ role: 'user', content: userContent }],
+    messages,
     max_tokens: req.maxOutputTokens,
     temperature: Math.min(1, req.temperature),
     stream: false

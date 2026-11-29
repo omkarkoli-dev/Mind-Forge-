@@ -9,7 +9,7 @@
     content="MindForge is a free learning studio for students with dyslexia. Read with spaced, left-aligned text and read-aloud highlighting, sketch and speak your ideas, and show what you know in an oral viva.">
 
   <meta http-equiv="Content-Security-Policy"
-    content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com https://fonts.googleapis.com https://fonts.gstatic.com https://cdn.jsdelivr.net; media-src 'self' blob: data:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+    content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com https://fonts.googleapis.com https://fonts.gstatic.com https://cdn.jsdelivr.net https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; media-src 'self' blob: data:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#E2EBF3">
@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&display=swap">
   <link rel="stylesheet" href="styles/mindforge.css">
-  <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js" integrity="sha384-WmdflGW9aGfoBdHc4rRyWzYuAjEmDwMdGdiPNacbwfGKxBW/SO6guzuQ76qjnSlr" crossorigin="anonymous"></script>
   <script src="scripts/boot.js"></script>
 </head>
 
@@ -137,7 +137,7 @@
           </a>
         </h1>
         <div class="topbar-right">
-          <span class="chip" id="sessionStatusText" title="The pacer line at the top fills over 20 minutes">Pacer on</span>
+          <span class="chip pacer-chip" id="sessionStatusText" title="The pacer line at the top fills over 20 minutes">Pacer on</span>
           <button type="button" id="apiKeyBadge" class="chip chip-demo" title="Offline lessons are showing. Click for details or add your own free Gemini key in My profile.">
             <span class="dot"></span><span>Offline demo</span>
           </button>
@@ -167,6 +167,7 @@
 
           <div class="home-hero">
             <div class="home-hero-text">
+              <span class="hero-eyebrow"><span class="dot" aria-hidden="true"></span>Dyslexia-friendly learning studio</span>
               <h2 class="page-title" id="homeGreeting">Welcome</h2>
               <p class="page-lead" id="homeLead">Pick up where you left off, or start something new.</p>
 
@@ -217,7 +218,7 @@
                   <span class="space-title">Read</span>
                   <span class="space-desc">Spaced text that reads aloud and lights up each word, a two-host podcast and one-click flowcharts.</span>
                 </span>
-                <span class="space-go">Open</span>
+                <span class="space-go">Open <svg class="icon space-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></span>
               </button>
               <button type="button" class="space-row space-create" data-home-go="tab-create">
                 <span class="space-badge" aria-hidden="true"><svg class="icon"><use href="#i-pencil"/></svg></span>
@@ -225,7 +226,7 @@
                   <span class="space-title">Create</span>
                   <span class="space-desc">Speak an idea or draw a rough sketch, then get a structured essay, report or prototype.</span>
                 </span>
-                <span class="space-go">Open</span>
+                <span class="space-go">Open <svg class="icon space-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></span>
               </button>
               <button type="button" class="space-row space-generate" data-home-go="tab-generate">
                 <span class="space-badge" aria-hidden="true"><svg class="icon"><use href="#i-sparkle"/></svg></span>
@@ -233,7 +234,7 @@
                   <span class="space-title">Generate</span>
                   <span class="space-desc">Write study notes, simple explanations, summaries, quizzes and stories using Gemini and the other AI keys on this site.</span>
                 </span>
-                <span class="space-go">Open</span>
+                <span class="space-go">Open <svg class="icon space-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></span>
               </button>
               <button type="button" class="space-row space-gym" data-home-go="tab-gym">
                 <span class="space-badge" aria-hidden="true"><svg class="icon"><use href="#i-bolt"/></svg></span>
@@ -241,7 +242,7 @@
                   <span class="space-title">Brain gym</span>
                   <span class="space-desc">Explain it out loud in an oral viva, fix a broken system and trace tricky letters. Marks are for ideas, never for spelling.</span>
                 </span>
-                <span class="space-go">Open</span>
+                <span class="space-go">Open <svg class="icon space-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></span>
               </button>
             </div>
           </section>
@@ -330,6 +331,7 @@
                 </div>
                 <div class="audio-status-pill" id="audioStatusPill">
                   <span class="audio-waveform-dot" id="audioWaveDot" aria-hidden="true"></span>
+                  <span class="audio-eq" aria-hidden="true"><span></span><span></span><span></span></span>
                   <span id="audioStatusText" role="status">Ready to read</span>
                 </div>
               </div>
@@ -385,10 +387,10 @@
                 <div class="podcast-hosts-bar">
                   <div>
                     <h3 id="podcastHeading"><svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg>Two-host podcast</h3>
-                    <p class="card-sub">Aarav and Riya explain the lesson in Hinglish with everyday examples.</p>
+                    <p class="card-sub">Rudra and Riya explain the lesson in Hinglish with everyday examples.</p>
                   </div>
                   <div class="toolbar">
-                    <span class="podcast-host-pill host-aarav">Aarav, student</span>
+                    <span class="podcast-host-pill host-rudra">Rudra, student</span>
                     <span class="podcast-host-pill host-riya">Riya, mentor</span>
                   </div>
                 </div>
@@ -542,9 +544,16 @@
             </div>
           </section>
 
-          <div class="progress-note" id="contentGenProgress" style="display:none;" role="status">
-            <span class="spinner" aria-hidden="true"></span>
-            <span id="contentGenProgressText">Generating content...</span>
+          <div class="progress-note progress-with-skeleton" id="contentGenProgress" style="display:none;" role="status">
+            <div class="progress-top">
+              <span class="spinner" aria-hidden="true"></span>
+              <span id="contentGenProgressText">Generating content...</span>
+            </div>
+            <div class="skeleton-stack" aria-hidden="true">
+              <span class="skeleton-bar w-60"></span>
+              <span class="skeleton-bar w-100"></span>
+              <span class="skeleton-bar w-85"></span>
+            </div>
           </div>
 
           <p class="source-note" id="contentGenErrorNote" hidden role="alert"></p>
@@ -625,7 +634,11 @@
               </div>
               <div class="canvas-wrapper grid-pattern" id="canvasWrapper">
                 <canvas id="studioCanvas" class="studio-canvas" width="900" height="560" aria-label="Sketch board. Draw with a mouse, pen or finger."></canvas>
-                <div class="canvas-empty-hint" id="canvasEmptyHint">Sketch your machine, system or idea here</div>
+                <div class="canvas-empty-hint" id="canvasEmptyHint">
+                  <div class="empty-badge" aria-hidden="true"><svg class="icon"><use href="#i-pencil"/></svg></div>
+                  <p class="empty-title">Sketch your machine, system or idea here</p>
+                  <p class="empty-sub">Draw with a mouse, pen or finger — or try the rainwater sample above.</p>
+                </div>
               </div>
               <div class="toolbar" style="margin-top:12px;">
                 <button type="button" class="btn btn-comfort btn-sm" id="btnDownloadSketch"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Download sketch</span></button>
@@ -672,9 +685,16 @@
             </button>
           </div>
 
-          <div class="progress-note" id="masterpieceProgress" style="display: none;" role="status">
-            <span class="spinner" aria-hidden="true"></span>
-            <span id="masterpieceProgressText">Reading your sketch and your words...</span>
+          <div class="progress-note progress-with-skeleton" id="masterpieceProgress" style="display: none;" role="status">
+            <div class="progress-top">
+              <span class="spinner" aria-hidden="true"></span>
+              <span id="masterpieceProgressText">Reading your sketch and your words...</span>
+            </div>
+            <div class="skeleton-stack" aria-hidden="true">
+              <span class="skeleton-bar w-60"></span>
+              <span class="skeleton-bar w-100"></span>
+              <span class="skeleton-bar w-85"></span>
+            </div>
           </div>
 
           <section class="masterpiece-result-card" id="masterpieceResultSection" role="region" aria-label="Your report">
@@ -749,7 +769,16 @@
               </div>
             </section>
 
-            <div class="progress-note" id="gymVivaLoading" style="display: none;" role="status"><span class="spinner" aria-hidden="true"></span><span>Checking your answer for ideas, not spelling...</span></div>
+            <div class="progress-note progress-with-skeleton" id="gymVivaLoading" style="display: none;" role="status">
+              <div class="progress-top">
+                <span class="spinner" aria-hidden="true"></span>
+                <span>Checking your answer for ideas, not spelling...</span>
+              </div>
+              <div class="skeleton-stack" aria-hidden="true">
+                <span class="skeleton-bar w-60"></span>
+                <span class="skeleton-bar w-85"></span>
+              </div>
+            </div>
 
             <section class="viva-evaluation-card" id="gymVivaResultCard" role="region" aria-label="Viva result" aria-live="polite">
               <div class="card-head">
@@ -802,7 +831,16 @@
               </div>
             </section>
 
-            <div class="progress-note" id="gymLateralLoading" style="display: none;" role="status"><span class="spinner" aria-hidden="true"></span><span>Reviewing your fix...</span></div>
+            <div class="progress-note progress-with-skeleton" id="gymLateralLoading" style="display: none;" role="status">
+              <div class="progress-top">
+                <span class="spinner" aria-hidden="true"></span>
+                <span>Reviewing your fix...</span>
+              </div>
+              <div class="skeleton-stack" aria-hidden="true">
+                <span class="skeleton-bar w-60"></span>
+                <span class="skeleton-bar w-85"></span>
+              </div>
+            </div>
 
             <section class="badge-award-card" id="gymLateralResultCard" role="region" aria-label="Challenge result" aria-live="polite">
               <div class="card-head">
@@ -929,11 +967,26 @@
       <section class="modal-section">
         <h3 id="headingStepColor">1. Background colour</h3>
         <div class="theme-swatches-grid" id="themeSwatchesContainer" role="radiogroup" aria-label="Background colours">
-          <div class="theme-card" data-theme-val="cream" role="radio" aria-checked="false" tabindex="0"><div class="theme-swatch-circle" style="background-color:#F5F0E1"></div><span class="theme-card-label">Cream</span></div>
-          <div class="theme-card" data-theme-val="yellow" role="radio" aria-checked="false" tabindex="0"><div class="theme-swatch-circle" style="background-color:#FAF3D3"></div><span class="theme-card-label">Soft yellow</span></div>
-          <div class="theme-card" data-theme-val="mint" role="radio" aria-checked="false" tabindex="0"><div class="theme-swatch-circle" style="background-color:#E9F4EC"></div><span class="theme-card-label">Cool mint</span></div>
-          <div class="theme-card active" data-theme-val="sky" role="radio" aria-checked="true" tabindex="0"><div class="theme-swatch-circle" style="background-color:#EBF2F8"></div><span class="theme-card-label">Calm sky</span></div>
-          <div class="theme-card" data-theme-val="dark-comfort" role="radio" aria-checked="false" tabindex="0"><div class="theme-swatch-circle" style="background-color:#262C3A"></div><span class="theme-card-label">Dark comfort</span></div>
+          <div class="theme-card" data-theme-val="cream" role="radio" aria-checked="false" tabindex="0">
+            <div class="theme-mini-preview" style="--tp-bg:#F5F0E1;--tp-ink:#2B2A26;--tp-marker:#F2D95A"><span class="theme-swatch-circle" style="background-color:#F5F0E1"></span><span class="tp-bars"><span></span><span class="tp-mark"></span></span></div>
+            <span class="theme-card-label">Cream</span>
+          </div>
+          <div class="theme-card" data-theme-val="yellow" role="radio" aria-checked="false" tabindex="0">
+            <div class="theme-mini-preview" style="--tp-bg:#FAF3D3;--tp-ink:#2C2917;--tp-marker:#F2B6A0"><span class="theme-swatch-circle" style="background-color:#FAF3D3"></span><span class="tp-bars"><span></span><span class="tp-mark"></span></span></div>
+            <span class="theme-card-label">Soft yellow</span>
+          </div>
+          <div class="theme-card" data-theme-val="mint" role="radio" aria-checked="false" tabindex="0">
+            <div class="theme-mini-preview" style="--tp-bg:#E9F4EC;--tp-ink:#1D3129;--tp-marker:#F2E27A"><span class="theme-swatch-circle" style="background-color:#E9F4EC"></span><span class="tp-bars"><span></span><span class="tp-mark"></span></span></div>
+            <span class="theme-card-label">Cool mint</span>
+          </div>
+          <div class="theme-card active" data-theme-val="sky" role="radio" aria-checked="true" tabindex="0">
+            <div class="theme-mini-preview" style="--tp-bg:#EBF2F8;--tp-ink:#1C2A39;--tp-marker:#F5E27A"><span class="theme-swatch-circle" style="background-color:#EBF2F8"></span><span class="tp-bars"><span></span><span class="tp-mark"></span></span></div>
+            <span class="theme-card-label">Calm sky</span>
+          </div>
+          <div class="theme-card" data-theme-val="dark-comfort" role="radio" aria-checked="false" tabindex="0">
+            <div class="theme-mini-preview" style="--tp-bg:#262C3A;--tp-ink:#E3E0D4;--tp-marker:#6A5B1B"><span class="theme-swatch-circle" style="background-color:#262C3A"></span><span class="tp-bars"><span></span><span class="tp-mark"></span></span></div>
+            <span class="theme-card-label">Dark comfort</span>
+          </div>
         </div>
       </section>
 
@@ -981,10 +1034,22 @@
             <button type="button" id="btnToggleApiKeyVisibility" class="btn btn-comfort btn-icon" aria-label="Show or hide the key"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg></button>
             <button type="button" id="btnClearApiKey" class="btn btn-comfort">Remove</button>
           </div>
-          <div class="toolbar">
+          <label class="checkbox-row" for="chkApiKeySessionOnly">
+            <input id="chkApiKeySessionOnly" type="checkbox">
+            <span>Keep only until I close this tab (safer on shared computers)</span>
+          </label>
+          <div class="toolbar" style="margin-top:10px;">
             <button type="button" id="btnTestApiKey" class="btn btn-comfort btn-sm"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><span>Test connection</span></button>
           </div>
           <div id="apiKeyTestResult" class="key-status" style="display:none;" role="status"></div>
+        </div>
+        <div id="siteAccessPinGroup" class="field-stack" style="margin-top:16px; padding-top:14px; border-top:1.5px dashed var(--line);">
+          <label for="inputSiteAccessPin">Site access PIN <span id="siteAccessPinBadge" class="text-subtle" style="font-weight:400;">(if this site asks for a PIN)</span></label>
+          <div class="field-row">
+            <input id="inputSiteAccessPin" class="btn-comfort" type="password" autocomplete="off" spellcheck="false" placeholder="Optional site access PIN">
+            <button type="button" id="btnClearAccessPin" class="btn btn-comfort">Remove</button>
+          </div>
+          <p class="field-hint">Kept only for this browser tab session.</p>
         </div>
         <button type="button" id="btnWipeAllData" class="btn btn-comfort btn-sm"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span>Remove key and erase all data on this device</span></button>
       </section>
@@ -1056,7 +1121,7 @@
       </div>
       <input id="scanFileInput" type="file" accept="image/*" capture="environment" style="display: none;">
       <div id="scanDropzone" class="scanner-dropzone" role="button" tabindex="0" aria-label="Take or choose a photo of a textbook page">
-        <svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg>
+        <div class="empty-badge" aria-hidden="true"><svg class="icon"><use href="#i-camera"/></svg></div>
         <h3>Take a photo or drop one here</h3>
         <p class="text-subtle">JPEG, PNG or WebP, up to 4 MB. Lay the page flat and keep the text sharp.</p>
         <div class="toolbar" style="justify-content:center;">
@@ -1176,8 +1241,47 @@
         <h2 id="savedNotesTitle" class="modal-title">Saved reports</h2>
         <button type="button" id="btnCloseSavedNotes" class="modal-close-btn" aria-label="Close">&times;</button>
       </div>
-      <p id="savedNotesEmpty" class="modal-lead">Nothing saved yet. Make a report in Create and press Save report.</p>
+      <div id="savedNotesEmpty" class="empty-state-box">
+        <div class="empty-badge" aria-hidden="true"><svg class="icon"><use href="#i-notes"/></svg></div>
+        <p class="empty-title">Nothing saved yet</p>
+        <p class="empty-sub">Create a report in Speak &amp; sketch or Generate, then press Save report to keep it here.</p>
+      </div>
       <div id="savedNotesList" style="display:grid; gap:12px;"></div>
+    </div>
+  </div>
+
+  <!-- Site Access PIN -->
+  <div id="accessPinModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="accessPinModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-small">
+      <div class="modal-head">
+        <h2 id="accessPinModalTitle" class="modal-title">Enter site access PIN</h2>
+        <button type="button" id="btnCloseAccessPinModal" class="modal-close-btn" aria-label="Close">&times;</button>
+      </div>
+      <p id="accessPinModalLead" class="modal-lead">The site owner protected cloud AI with an access PIN. Enter it below to continue (remembered for this tab only).</p>
+      <div class="field-stack">
+        <label for="accessPinPromptInput">Access PIN</label>
+        <input id="accessPinPromptInput" class="btn-comfort" type="password" autocomplete="off" spellcheck="false" placeholder="Enter PIN" data-autofocus>
+      </div>
+      <p id="accessPinModalError" class="field-hint" style="color:var(--bad);" hidden></p>
+      <div class="modal-actions">
+        <button type="button" id="btnCancelAccessPin" class="btn btn-comfort">Cancel</button>
+        <button type="button" id="btnSubmitAccessPin" class="btn btn-comfort btn-primary">Unlock AI</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bot / Human Verification (Cloudflare Turnstile when enabled) -->
+  <div id="turnstileModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="turnstileModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-small">
+      <div class="modal-head">
+        <h2 id="turnstileModalTitle" class="modal-title">Quick security check</h2>
+        <button type="button" id="btnCloseTurnstileModal" class="modal-close-btn" aria-label="Close">&times;</button>
+      </div>
+      <p class="modal-lead">Complete the quick verification check below so MindForge can protect its free AI quota from bots.</p>
+      <div id="turnstileWidgetContainer" class="turnstile-wrap"></div>
+      <div class="modal-actions">
+        <button type="button" id="btnCancelTurnstile" class="btn btn-comfort">Cancel</button>
+      </div>
     </div>
   </div>
 

@@ -114,16 +114,16 @@
   /** Two hosts. If the device has two usable voices they differ by voice; otherwise by pitch and pace. */
   function podcastVoices() {
     const lang = state.voiceLang;
-    const aarav = pickVoice(lang, { gender: 'male', widen: true });
-    let riya = pickVoice(lang, { gender: 'female', avoid: aarav, widen: true });
-    let a = aarav;
-    if (!a && riya) a = pickVoice(lang, { avoid: riya, widen: true });
-    if (!riya && a) riya = pickVoice(lang, { avoid: a, widen: true });
-    const distinct = Boolean(a && riya && a !== riya);
+    const rudra = pickVoice(lang, { gender: 'male', widen: true });
+    let riya = pickVoice(lang, { gender: 'female', avoid: rudra, widen: true });
+    let r = rudra;
+    if (!r && riya) r = pickVoice(lang, { avoid: riya, widen: true });
+    if (!riya && r) riya = pickVoice(lang, { avoid: r, widen: true });
+    const distinct = Boolean(r && riya && r !== riya);
     return {
       distinct,
-      Aarav: { voice: a || riya || null, pitch: distinct ? 1.0 : 0.85, rate: distinct ? 1.0 : 0.97 },
-      Riya: { voice: riya || a || null, pitch: distinct ? 1.05 : 1.25, rate: distinct ? 1.0 : 1.03 }
+      Rudra: { voice: r || riya || null, pitch: distinct ? 1.0 : 0.85, rate: distinct ? 1.0 : 0.97 },
+      Riya: { voice: riya || r || null, pitch: distinct ? 1.05 : 1.25, rate: distinct ? 1.0 : 1.03 }
     };
   }
 
@@ -456,7 +456,7 @@
       const v = podcastVoices();
       return {
         distinct: v.distinct,
-        aarav: v.Aarav.voice ? v.Aarav.voice.name : null,
+        rudra: v.Rudra.voice ? v.Rudra.voice.name : null,
         riya: v.Riya.voice ? v.Riya.voice.name : null
       };
     },
@@ -641,7 +641,7 @@
       p.isPlaying = true;
       p.isPaused = false;
 
-      const who = line.speaker === 'Riya' ? 'Riya' : 'Aarav';
+      const who = line.speaker === 'Riya' ? 'Riya' : 'Rudra';
       const cfg = p.voices[who];
       const text = cleanForSpeech(line.text);
       const current = () => state.podcast === p && p.gen === myGen;

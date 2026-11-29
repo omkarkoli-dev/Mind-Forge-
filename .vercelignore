@@ -3,7 +3,11 @@
 .env.*
 !.env.example
 dev-server.js
+start-mindforge.bat
 tests/
+scratch/
+*.log
+*.mp4
 PLAN.md
 AUDIT_REPORT.md
 FEATURES_AND_WORKINGS.md

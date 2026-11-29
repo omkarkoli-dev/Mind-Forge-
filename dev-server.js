@@ -80,14 +80,19 @@ function resolveStatic(urlPath) {
   return full;
 }
 
-/** Same security headers as vercel.json, so local behaviour matches production. */
+/** Same security headers as vercel.json (minus HSTS on plain HTTP), so local behaviour matches production. */
 function loadSecurityHeaders() {
   const out = { '/': {}, '/sw.js': {} };
   try {
     const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
     (cfg.headers || []).forEach((rule) => {
       const target = rule.source === '/sw.js' ? '/sw.js' : rule.source === '/(.*)' ? '/' : null;
-      if (target) rule.headers.forEach((h) => { out[target][h.key] = h.value; });
+      if (target) {
+        rule.headers.forEach((h) => {
+          if (String(h.key || '').toLowerCase() === 'strict-transport-security') return;
+          out[target][h.key] = h.value;
+        });
+      }
     });
   } catch (e) { /* run without them */ }
   return out;

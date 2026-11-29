@@ -206,7 +206,7 @@ Tab 1 is engineered to eliminate the friction of decoding curriculum text and ac
 
 ### 4.9 🎧 2-Person Hinglish Podcast Player
 - Converts dry academic topics into an engaging, dramatized conversation between two relatable personas:
-  - **👦 Aarav (Student):** Asks curious, intuitive questions in natural Hinglish.
+  - **👦 Rudra (Student):** Asks curious, intuitive questions in natural Hinglish.
   - **👩‍🏫 Riya (Mentor):** Explains scientific and historical mechanisms using everyday Indian physical analogies (cricket pitches, kitchen pressure cookers, water pipes).
 - Uses dual-voice pitch modulation to create distinct audio voices. Clicking any dialogue bubble jumps the audio player to that exact line.
 - Includes a **✨ AI Script** button to generate custom podcast dialogues for any textbook text.

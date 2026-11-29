@@ -10,7 +10,7 @@
  * Bump VERSION whenever you change CORE_ASSETS. Old caches are deleted on activate.
  */
 
-const VERSION = 'mindforge-2.2.2';
+const VERSION = 'mindforge-2.2.4';
 const SHELL_CACHE = VERSION + '-shell';
 const RUNTIME_CACHE = VERSION + '-runtime';
 const NETWORK_TIMEOUT_MS = 4000;
@@ -63,9 +63,9 @@ self.addEventListener('install', (event) => {
     const runtime = await caches.open(RUNTIME_CACHE);
     for (const url of CDN_ASSETS) {
       try {
-        // no-cors: the Mermaid <script> is a no-cors request too, so the cache keys and response types match.
-        const res = await fetch(new Request(url, { mode: url.endsWith('.js') ? 'no-cors' : 'cors' }));
-        if (res.ok || res.type === 'opaque') await runtime.put(url, res);
+        // cors: matches <script crossorigin="anonymous" integrity="..."> so SRI works offline too.
+        const res = await fetch(new Request(url, { mode: 'cors' }));
+        if (res.ok) await runtime.put(url, res);
       } catch (err) {
         // offline at install time: fine, they are cached on first use
       }

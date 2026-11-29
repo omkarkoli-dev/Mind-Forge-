@@ -106,6 +106,7 @@
       syllablesToggleLabel: document.getElementById('syllablesToggleLabel'),
 
       // Bimodal Audio Karaoke Bar
+      audioKaraokeBar: document.getElementById('audioKaraokeBar'),
       btnKaraokePlay: document.getElementById('btnKaraokePlay'),
       karaokePlayIcon: document.getElementById('karaokePlayIcon'),
       karaokePlayLabel: document.getElementById('karaokePlayLabel'),
@@ -248,8 +249,13 @@
       labelWordSpacingVal: document.getElementById('labelWordSpacingVal'),
       previewSentence: document.getElementById('previewSentence'),
       inputGeminiApiKey: document.getElementById('inputGeminiApiKey'),
+      chkApiKeySessionOnly: document.getElementById('chkApiKeySessionOnly'),
       btnToggleApiKeyVisibility: document.getElementById('btnToggleApiKeyVisibility'),
       btnClearApiKey: document.getElementById('btnClearApiKey'),
+      siteAccessPinGroup: document.getElementById('siteAccessPinGroup'),
+      siteAccessPinBadge: document.getElementById('siteAccessPinBadge'),
+      inputSiteAccessPin: document.getElementById('inputSiteAccessPin'),
+      btnClearAccessPin: document.getElementById('btnClearAccessPin'),
       btnWipeAllData: document.getElementById('btnWipeAllData'),
       btnResetDefaults: document.getElementById('btnResetDefaults'),
       btnSaveProfile: document.getElementById('btnSaveProfile'),
@@ -294,6 +300,10 @@
     }
 
     // No countdown numbers on purpose: a ticking clock raises anxiety.
+    const isWarm = progressPercent >= 75;
+    dom.pacerBar.classList.toggle('is-warm', isWarm);
+    if (dom.sessionStatusText) dom.sessionStatusText.classList.toggle('is-warm', isWarm);
+
     if (state.sessionSeconds >= PACER_SESSION_DURATION_SEC) {
       dom.pacerBar.classList.add('pulsing');
       if (dom.sessionStatusText) dom.sessionStatusText.textContent = 'Time for a break';
@@ -841,6 +851,7 @@
     window.SpeechEngine.on('start', () => {
       setIcon(dom.karaokePlayIcon, 'pause');
       if (dom.karaokePlayLabel) dom.karaokePlayLabel.textContent = 'Pause';
+      if (dom.audioKaraokeBar) dom.audioKaraokeBar.classList.add('is-speaking');
       if (dom.audioWaveDot) dom.audioWaveDot.classList.add('speaking');
       if (dom.audioStatusText) dom.audioStatusText.textContent = 'Reading aloud';
     });
@@ -848,6 +859,7 @@
     window.SpeechEngine.on('pause', () => {
       setIcon(dom.karaokePlayIcon, 'play');
       if (dom.karaokePlayLabel) dom.karaokePlayLabel.textContent = 'Resume';
+      if (dom.audioKaraokeBar) dom.audioKaraokeBar.classList.remove('is-speaking');
       if (dom.audioWaveDot) dom.audioWaveDot.classList.remove('speaking');
       if (dom.audioStatusText) dom.audioStatusText.textContent = 'Paused';
     });
@@ -855,6 +867,7 @@
     window.SpeechEngine.on('resume', () => {
       setIcon(dom.karaokePlayIcon, 'pause');
       if (dom.karaokePlayLabel) dom.karaokePlayLabel.textContent = 'Pause';
+      if (dom.audioKaraokeBar) dom.audioKaraokeBar.classList.add('is-speaking');
       if (dom.audioWaveDot) dom.audioWaveDot.classList.add('speaking');
       if (dom.audioStatusText) dom.audioStatusText.textContent = 'Reading aloud';
     });
@@ -862,6 +875,7 @@
     window.SpeechEngine.on('stop', () => {
       setIcon(dom.karaokePlayIcon, 'play');
       if (dom.karaokePlayLabel) dom.karaokePlayLabel.textContent = 'Read aloud';
+      if (dom.audioKaraokeBar) dom.audioKaraokeBar.classList.remove('is-speaking');
       if (dom.audioWaveDot) dom.audioWaveDot.classList.remove('speaking');
       if (dom.audioStatusText) dom.audioStatusText.textContent = 'Ready to read';
       clearAllWordHighlights();
@@ -870,6 +884,7 @@
     window.SpeechEngine.on('end', () => {
       setIcon(dom.karaokePlayIcon, 'play');
       if (dom.karaokePlayLabel) dom.karaokePlayLabel.textContent = 'Read aloud';
+      if (dom.audioKaraokeBar) dom.audioKaraokeBar.classList.remove('is-speaking');
       if (dom.audioWaveDot) dom.audioWaveDot.classList.remove('speaking');
       if (dom.audioStatusText) dom.audioStatusText.textContent = 'Finished reading';
       clearAllWordHighlights();
@@ -901,7 +916,7 @@
   }
 
   // -------------------------------------------------------------------
-  // 4C. 2-PERSON HINGLISH PODCAST PLAYER (Aarav & Riya)
+  // 4C. 2-PERSON HINGLISH PODCAST PLAYER (Rudra & Riya)
   // -------------------------------------------------------------------
   function setupPodcastFeed(lines) {
     state.activePodcastLines = lines || [];
@@ -918,11 +933,11 @@
     }
 
     const html = lines.map((line, idx) => {
-      const isAarav = line.speaker === 'Aarav';
-      const bubbleClass = isAarav ? 'bubble-aarav' : 'bubble-riya';
-      const avatar = isAarav ? 'A' : 'R';
-      const speakerLabel = isAarav ? 'Aarav, student' : 'Riya, mentor';
-      const speakerColor = isAarav ? 'var(--brand)' : 'var(--violet)';
+      const isRiya = /riya/i.test(line.speaker || '');
+      const bubbleClass = isRiya ? 'bubble-riya' : 'bubble-rudra';
+      const avatar = isRiya ? 'Ri' : 'Ru';
+      const speakerLabel = isRiya ? 'Riya, mentor' : 'Rudra, student';
+      const speakerColor = isRiya ? 'var(--violet)' : 'var(--brand)';
 
       return `
         <div class="podcast-bubble ${bubbleClass}" data-line-index="${idx}" tabindex="0" role="button" aria-label="Line ${idx + 1}, ${speakerLabel}: ${escapeHtml(line.text)}. Press to play from here.">
@@ -1038,7 +1053,7 @@
     window.SpeechEngine.on('podcastStart', ({ totalLines, startIndex, distinctVoices }) => {
       if (distinctVoices === false && !toldAboutVoices) {
         toldAboutVoices = true;
-        toast('This device has only one voice installed, so Aarav and Riya differ by pitch and pace only. Chrome on a computer usually has more voices.', 'info');
+        toast('This device has only one voice installed, so Rudra and Riya differ by pitch and pace only. Chrome on a computer usually has more voices.', 'info');
       }
       setIcon(dom.podcastPlayIcon, 'pause');
       if (dom.podcastPlayLabel) dom.podcastPlayLabel.textContent = 'Pause';
@@ -1110,6 +1125,35 @@
   // -------------------------------------------------------------------
   let mermaidToken = 0;
 
+  function sanitizeSvgMarkup(svgString) {
+    try {
+      const doc = new DOMParser().parseFromString(String(svgString || ''), 'image/svg+xml');
+      if (!doc || doc.querySelector('parsererror')) return '';
+      const root = doc.documentElement;
+      if (!root || root.localName !== 'svg') return '';
+
+      root.querySelectorAll('script, iframe, object, embed, link, meta, base, form').forEach((n) => n.remove());
+      const all = [root].concat(Array.from(root.querySelectorAll('*')));
+      all.forEach((node) => {
+        Array.from(node.attributes || []).forEach((attr) => {
+          const name = String(attr.name || '').toLowerCase();
+          const val = String(attr.value || '').trim();
+          if (name.startsWith('on')) {
+            node.removeAttribute(attr.name);
+            return;
+          }
+          if ((name === 'href' || name === 'xlink:href' || name === 'src' || name === 'action' || name === 'formaction') &&
+              /^(?:javascript|vbscript|data\s*:\s*text\/html)/i.test(val.replace(/[\u0000-\u0020]+/g, ''))) {
+            node.removeAttribute(attr.name);
+          }
+        });
+      });
+      return new XMLSerializer().serializeToString(root);
+    } catch (e) {
+      return '';
+    }
+  }
+
   function renderLessonMermaid(chartSyntax) {
     state.activeMermaidSyntax = chartSyntax || '';
     if (!dom.flowchartViewport) return;
@@ -1136,7 +1180,9 @@
     try {
       mermaid.render(uniqueId, chartSyntax).then(result => {
         if (myToken !== mermaidToken) return; // a newer chart replaced this one
-        dom.flowchartViewport.innerHTML = result.svg;
+        const safeSvg = sanitizeSvgMarkup(result.svg);
+        if (!safeSvg) { showFailure(); return; }
+        dom.flowchartViewport.innerHTML = safeSvg;
         applyFlowchartZoom();
       }).catch(err => {
         console.warn('[Mermaid] could not draw the chart:', err);
@@ -2044,9 +2090,20 @@ A DIMM is a compact circuit board containing RAM chips that snaps directly into 
       if (dom.labelWordSpacingVal) dom.labelWordSpacingVal.textContent = `${profile.wordSpacing}em`;
     }
 
-    // 4. API Key
+    // 4. API Key & Site Access PIN
     if (dom.inputGeminiApiKey) {
       dom.inputGeminiApiKey.value = window.StorageService.getApiKey();
+    }
+    if (dom.chkApiKeySessionOnly && window.StorageService.isApiKeySessionOnly) {
+      dom.chkApiKeySessionOnly.checked = window.StorageService.isApiKeySessionOnly();
+    }
+    if (dom.inputSiteAccessPin && window.StorageService.getAccessPin) {
+      dom.inputSiteAccessPin.value = window.StorageService.getAccessPin();
+    }
+    if (dom.siteAccessPinBadge && window.GeminiService) {
+      const sec = window.GeminiService.getStatus().security || {};
+      dom.siteAccessPinBadge.textContent = sec.pinRequired ? '(required by this site)' : '(if this site asks for a PIN)';
+      dom.siteAccessPinBadge.style.color = sec.pinRequired ? 'var(--warn)' : '';
     }
 
     updateApiKeyBadge();
@@ -2079,7 +2136,12 @@ A DIMM is a compact circuit board containing RAM chips that snaps directly into 
 
     // Save profile updates (the key is saved first so the status chip updates once)
     if (dom.inputGeminiApiKey) {
-      window.StorageService.setApiKey(dom.inputGeminiApiKey.value);
+      window.StorageService.setApiKey(dom.inputGeminiApiKey.value, {
+        sessionOnly: Boolean(dom.chkApiKeySessionOnly && dom.chkApiKeySessionOnly.checked)
+      });
+    }
+    if (dom.inputSiteAccessPin && window.StorageService.setAccessPin) {
+      window.StorageService.setAccessPin(dom.inputSiteAccessPin.value);
     }
     const saved = window.StorageService.saveProfile(updates);
 
@@ -2320,6 +2382,14 @@ A DIMM is a compact circuit board containing RAM chips that snaps directly into 
       });
     }
 
+    if (dom.btnClearAccessPin && dom.inputSiteAccessPin) {
+      dom.btnClearAccessPin.addEventListener('click', () => {
+        dom.inputSiteAccessPin.value = '';
+        if (window.StorageService && window.StorageService.clearAccessPin) window.StorageService.clearAccessPin();
+        toast('Site access PIN cleared from this tab.', 'info');
+      });
+    }
+
     if (dom.btnWipeAllData) {
       dom.btnWipeAllData.addEventListener('click', async () => {
         const ok = await window.UI.confirm(
@@ -2362,7 +2432,7 @@ A DIMM is a compact circuit board containing RAM chips that snaps directly into 
       if (!btn) return;
       btn.setAttribute('aria-pressed', String(on));
       btn.classList.toggle('is-active', on);
-      if (label) label.textContent = `${name}: ${on ? 'on' : 'off'}`;
+      if (label) label.textContent = `${name}: ${on ? 'ON' : 'OFF'}`;
     });
   }
 
@@ -2848,10 +2918,120 @@ A DIMM is a compact circuit board containing RAM chips that snaps directly into 
   }
 
   // -------------------------------------------------------------------
+  // 6C. SECURITY HANDLERS (Site Access PIN & optional Turnstile check)
+  // -------------------------------------------------------------------
+  function initSecurityHandlers() {
+    const pinModal = document.getElementById('accessPinModal');
+    const pinInput = document.getElementById('accessPinPromptInput');
+    const pinErr = document.getElementById('accessPinModalError');
+    const btnPinClose = document.getElementById('btnCloseAccessPinModal');
+    const btnPinCancel = document.getElementById('btnCancelAccessPin');
+    const btnPinSubmit = document.getElementById('btnSubmitAccessPin');
+
+    const turnModal = document.getElementById('turnstileModal');
+    const turnBox = document.getElementById('turnstileWidgetContainer');
+    const btnTurnClose = document.getElementById('btnCloseTurnstileModal');
+    const btnTurnCancel = document.getElementById('btnCancelTurnstile');
+
+    let turnstileScriptPromise = null;
+
+    function loadTurnstileApi() {
+      if (window.turnstile) return Promise.resolve(window.turnstile);
+      if (turnstileScriptPromise) return turnstileScriptPromise;
+      turnstileScriptPromise = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        s.async = true;
+        s.defer = true;
+        s.onload = () => (window.turnstile ? resolve(window.turnstile) : reject(new Error('Turnstile failed to initialize')));
+        s.onerror = () => reject(new Error('Could not load security check script'));
+        document.head.appendChild(s);
+      });
+      return turnstileScriptPromise;
+    }
+
+    function promptAccessPin(message) {
+      if (!pinModal || !pinInput) return Promise.resolve(false);
+      return new Promise((resolve) => {
+        let settled = false;
+        const finish = (ok) => {
+          if (settled) return;
+          settled = true;
+          closeDialog(pinModal);
+          resolve(ok);
+        };
+
+        pinInput.value = '';
+        if (pinErr) {
+          pinErr.textContent = message || '';
+          pinErr.hidden = !message;
+        }
+
+        const onSubmit = () => {
+          const val = pinInput.value.trim();
+          if (!val) {
+            if (pinErr) { pinErr.textContent = 'Enter the site access PIN.'; pinErr.hidden = false; }
+            pinInput.focus();
+            return;
+          }
+          if (window.StorageService && window.StorageService.setAccessPin) window.StorageService.setAccessPin(val);
+          if (dom.inputSiteAccessPin) dom.inputSiteAccessPin.value = val;
+          finish(true);
+        };
+
+        if (btnPinSubmit) btnPinSubmit.onclick = onSubmit;
+        if (btnPinCancel) btnPinCancel.onclick = () => finish(false);
+        if (btnPinClose) btnPinClose.onclick = () => finish(false);
+        pinInput.onkeydown = (e) => {
+          if (e.key === 'Enter') { e.preventDefault(); onSubmit(); }
+        };
+        openDialog(pinModal, () => finish(false));
+      });
+    }
+
+    async function ensureTurnstileToken(siteKey) {
+      if (!siteKey) return '';
+      if (!turnModal || !turnBox) return '';
+
+      let api;
+      try { api = await loadTurnstileApi(); } catch (e) { return ''; }
+
+      return new Promise((resolve) => {
+        let settled = false;
+        let widgetId = null;
+        const finish = (token) => {
+          if (settled) return;
+          settled = true;
+          try { if (widgetId !== null && api.remove) api.remove(widgetId); } catch (e) { /* ignore */ }
+          turnBox.innerHTML = '';
+          closeDialog(turnModal);
+          resolve(token || '');
+        };
+
+        if (btnTurnCancel) btnTurnCancel.onclick = () => finish('');
+        if (btnTurnClose) btnTurnClose.onclick = () => finish('');
+        openDialog(turnModal, () => finish(''));
+
+        turnBox.innerHTML = '';
+        widgetId = api.render(turnBox, {
+          sitekey: siteKey,
+          theme: document.documentElement.getAttribute('data-theme') === 'dark-comfort' ? 'dark' : 'light',
+          callback: (token) => finish(token),
+          'error-callback': () => finish(''),
+          'expired-callback': () => finish('')
+        });
+      });
+    }
+
+    window.MindForgeSecurity = { promptAccessPin, ensureTurnstileToken };
+  }
+
+  // -------------------------------------------------------------------
   // 7. INITIALIZE APPLICATION
   // -------------------------------------------------------------------
   function init() {
     initDomReferences();
+    initSecurityHandlers();
     initTabListeners();
     initPacerEngine();
     initReadingRuler();

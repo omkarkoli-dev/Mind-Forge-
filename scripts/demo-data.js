@@ -29,17 +29,17 @@ Using the trapped energy of sunlight, the leaf splits water molecules and combin
 As a bonus, the leaf releases fresh oxygen gas into the air. This oxygen is the exact breath of life that humans and animals need every single second. Without photosynthesis, life on Earth would simply cease to exist.`,
         podcast: [
           {
-            speaker: 'Aarav',
+            speaker: 'Rudra',
             avatar: '👦',
             text: 'Riya didi! Yeh btao ped-paudhe itne bade ho jaate hain, par hum unhe roti-sabzi khilate to dekhte nahi. Unka khana aata kahan se hai?'
           },
           {
             speaker: 'Riya',
             avatar: '👩‍🏫',
-            text: 'Arre Aarav, yeh to nature ka sabse bada magic hai! Har hari patti ke andar ek mini solar kitchen hota hai jiska head-chef hai Chlorophyll.'
+            text: 'Arre Rudra, yeh to nature ka sabse bada magic hai! Har hari patti ke andar ek mini solar kitchen hota hai jiska head-chef hai Chlorophyll.'
           },
           {
-            speaker: 'Aarav',
+            speaker: 'Rudra',
             avatar: '👦',
             text: 'Acha! Toh chef Chlorophyll cooking ke liye market se kya kya samaan mangwata hai?'
           },
@@ -49,7 +49,7 @@ As a bonus, the leaf releases fresh oxygen gas into the air. This oxygen is the 
             text: 'Sirf 3 natural cheezein! Suraj ki dhoop (Sunlight), zameen se jado (roots) dwara paani, aur hawa se Carbon Dioxide jo patti ke chote holes yaani Stomata se andar aati hai.'
           },
           {
-            speaker: 'Aarav',
+            speaker: 'Rudra',
             avatar: '👦',
             text: 'Aur jab yeh teeno ingredients mix hote hain dhoop mein, toh banta kya hai dish?'
           },
@@ -59,7 +59,7 @@ As a bonus, the leaf releases fresh oxygen gas into the air. This oxygen is the 
             text: 'Patti banati hai Glucose—ek mitha sugary food jo ped ko energy deta hai. Aur sabse kamaal ki baat: cooking ke dauran fresh Oxygen gas hawa mein chhodti hai!'
           },
           {
-            speaker: 'Aarav',
+            speaker: 'Rudra',
             avatar: '👦',
             text: 'Arey waah! Matlab ped ka by-product humare saans lene ke liye sabse zaroori oxygen hai! Yeh process sach mein magical hai.'
           },
@@ -107,17 +107,17 @@ Inspection holes with stone lids allowed municipal sanitation workers to clear b
 These ancient engineers were not obsessed with building giant marble palaces or military monuments. Instead, they focused entirely on clean water, peaceful commerce, and public health.`,
         podcast: [
           {
-            speaker: 'Aarav',
+            speaker: 'Rudra',
             avatar: '👦',
             text: 'Didi, kya 4500 saal pehle sach mein log modern apartments aur drainage system mein rehte the?'
           },
           {
             speaker: 'Riya',
             avatar: '👩‍🏫',
-            text: 'Haan Aarav! Indus Valley Civilization ke Harappa aur Mohenjo-Daro shehar aaj ke kai modern cities se zyada organized the.'
+            text: 'Haan Rudra! Indus Valley Civilization ke Harappa aur Mohenjo-Daro shehar aaj ke kai modern cities se zyada organized the.'
           },
           {
-            speaker: 'Aarav',
+            speaker: 'Rudra',
             avatar: '👦',
             text: 'Kaise? Unke paas na koi computers the, na JCB machines!'
           },
@@ -127,7 +127,7 @@ These ancient engineers were not obsessed with building giant marble palaces or 
             text: 'Unhone grid planning use ki—jaise graph paper ya chess board hota hai na? Saari sadkein ek dusre ko 90 degree par kaat-ti thi taaki hawa naturally sadkon ko saaf kar sake.'
           },
           {
-            speaker: 'Aarav',
+            speaker: 'Rudra',
             avatar: '👦',
             text: 'Aur gande paani ka kya hota tha? Tab to septic tanks nahi the.'
           },
@@ -169,7 +169,7 @@ Because planet Earth is extraordinarily massive, its gravity pulls your feet, oc
 Think of an orbit like an endless fall. The Moon is traveling sideways at tremendous speed while Earth’s gravity pulls it inward. This delicate balance between sideways velocity and downward gravitational tug curves its path into an unbroken circular loop.`,
         podcast: [
           {
-            speaker: 'Aarav',
+            speaker: 'Rudra',
             avatar: '👦',
             text: 'Didi, agar Earth itni tezi se spin kar rahi hai, toh hum space mein ud kar bahar kyun nahi girte?'
           },
@@ -179,7 +179,7 @@ Think of an orbit like an endless fall. The Moon is traveling sideways at tremen
             text: 'Kyunki Earth ke paas ek invisible superpower magnet hai jiska naam hai Gravity! Har cheez jisme mass hota hai, woh doosri cheez ko apni taraf kheenchti hai.'
           },
           {
-            speaker: 'Aarav',
+            speaker: 'Rudra',
             avatar: '👦',
             text: 'Toh Moon Earth ke upar gir kyun nahi jata jaise apple girta hai?'
           },
@@ -222,17 +222,17 @@ In 1827, German physicist Georg Ohm discovered that electric current is directly
 When you turn the volume dial on a music player or use a dimmer switch for bedroom lights, you are simply turning a variable resistor to safely control the amount of flowing current!`,
         podcast: [
           {
-            speaker: 'Aarav',
+            speaker: 'Rudra',
             avatar: '👦',
             text: 'Didi, yeh Voltage aur Current mein difference kya hai? Log dono ko bijli hi bolte hain!'
           },
           {
             speaker: 'Riya',
             avatar: '👩‍🏫',
-            text: 'Arre Aarav, sabse easy example paani ki pipe ka hai! Voltage matlab tanki ka paani ka pressure, jo dhakka maarta hai.'
+            text: 'Arre Rudra, sabse easy example paani ki pipe ka hai! Voltage matlab tanki ka paani ka pressure, jo dhakka maarta hai.'
           },
           {
-            speaker: 'Aarav',
+            speaker: 'Rudra',
             avatar: '👦',
             text: 'Aur Current kya hai?'
           },
@@ -242,7 +242,7 @@ When you turn the volume dial on a music player or use a dimmer switch for bedro
             text: 'Current hai pipe se nikalne wala actual paani ka flow rate! Zyada pressure (Voltage) hoga, toh zyada paani (Current) daudega.'
           },
           {
-            speaker: 'Aarav',
+            speaker: 'Rudra',
             avatar: '👦',
             text: 'Aur agar pipe ke beech mein kankad ya narrow blockage ho?'
           },
@@ -288,17 +288,17 @@ Because RAM is electronic silicon memory, it can read and write data in mere nan
 Modern computers use high-speed DDR memory sticks called DIMMs, or Dual Inline Memory Modules, that snap into slots on the motherboard. The more RAM capacity your system has—such as 8, 16, or 32 Gigabytes—the larger your study desk is, letting you multitask effortlessly without frustrating slowdowns!`,
         podcast: [
           {
-            speaker: 'Aarav',
+            speaker: 'Rudra',
             avatar: '👦',
             text: 'Riya didi, naya phone ya laptop lete time sab bolte hain ki zyada RAM wala lo. Yeh RAM aakhir karta kya hai?'
           },
           {
             speaker: 'Riya',
             avatar: '👩‍🏫',
-            text: 'Arre Aarav, sabse easy example humari study table ka hai! Maan lo tumhara SSD ya Hard Drive ek badi bookshelf hai jisme hazaron kitabein rakhi hain.'
+            text: 'Arre Rudra, sabse easy example humari study table ka hai! Maan lo tumhara SSD ya Hard Drive ek badi bookshelf hai jisme hazaron kitabein rakhi hain.'
           },
           {
-            speaker: 'Aarav',
+            speaker: 'Rudra',
             avatar: '👦',
             text: 'Theek hai, bookshelf mein sab store rehta hai. Aur RAM?'
           },
@@ -308,7 +308,7 @@ Modern computers use high-speed DDR memory sticks called DIMMs, or Dual Inline M
             text: 'RAM hai tumhari working table! Jab tum padhai karte ho, toh sari kitabein bookshelf se nikal kar table par kholte ho taaki fatafat padh sako. Yehi kaam RAM karti hai active apps ke sath!'
           },
           {
-            speaker: 'Aarav',
+            speaker: 'Rudra',
             avatar: '👦',
             text: 'Aur agar computer ka switch off ho jaye toh kya RAM mein data rehta hai?'
           },
