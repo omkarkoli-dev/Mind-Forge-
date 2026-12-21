@@ -39,16 +39,23 @@
     return `${n} ${n === 1 ? one : many}`;
   }
 
+  const VALID_LETTERS = ['b', 'd', 'p', 'q'];
+
   const state = {
     activeSubArena: 'viva',
 
     activeVivaIndex: 0,
     activeVivaResult: null,
     isPlayingVivaAudio: false,
+    vivaReqToken: 0,
 
     activeLateralIndex: 0,
     activeLateralResult: null,
     isPlayingLateralAudio: false,
+    lateralReqToken: 0,
+
+    isPlayingBedAudio: false,
+    isPlayingRhymeAudio: false,
 
     activeLetter: 'b',
     activeTrickMode: 'bd',
@@ -125,6 +132,7 @@
 
       btnTrickModeBD: $('btnTrickModeBD'),
       btnTrickModePQ: $('btnTrickModePQ'),
+      bedVisualDiagram: $('bedVisualDiagram'),
       bedTrickTitle: $('bedTrickTitle'),
       bedTrickSubtitle: $('bedTrickSubtitle'),
       bedLeftEmoji: $('bedLeftEmoji'),
@@ -136,11 +144,15 @@
       bedRightLabel: $('bedRightLabel'),
       bedTrickRuleText: $('bedTrickRuleText'),
       btnPlayBedStoryAudio: $('btnPlayBedStoryAudio'),
+      bedAudioIcon: $('bedAudioIcon'),
+      bedAudioLabel: $('bedAudioLabel'),
       tracerLetterBtns: Array.prototype.slice.call(document.querySelectorAll('.tracer-letter-btn[data-letter]')),
       tracerActiveLetterBadge: $('tracerActiveLetterBadge'),
       tracerActiveWordEmoji: $('tracerActiveWordEmoji'),
       tracerActiveRhyme: $('tracerActiveRhyme'),
       btnTracerSpeakRhyme: $('btnTracerSpeakRhyme'),
+      rhymeAudioIcon: $('rhymeAudioIcon'),
+      rhymeAudioLabel: $('rhymeAudioLabel'),
       sandColorBtns: Array.prototype.slice.call(document.querySelectorAll('.sand-color-btn[data-glow]')),
       btnSandStrokeMed: $('btnSandStrokeMed'),
       btnSandStrokeBold: $('btnSandStrokeBold'),
@@ -216,10 +228,10 @@
       if (cfg.status) cfg.status.textContent = msg;
     }
 
-    input.stop = function (quiet) {
+    input.stop = function (quiet, message) {
       if (input.on && SE()) SE().stopListening();
       paint(false);
-      if (!quiet) say(cfg.readyMessage);
+      if (!quiet) say(message || cfg.readyMessage);
     };
 
     input.start = function () {
@@ -229,9 +241,10 @@
         return;
       }
       const before = (cfg.textarea.value || '').trim();
+      const lang = (SE() && typeof SE().getVoiceLang === 'function' && SE().getVoiceLang()) || 'en-IN';
       paint(true);
       SE().startListening({
-        lang: 'en-IN',
+        lang,
         continuous: true,
         onStart: () => say(cfg.listeningMessage),
         onResult: ({ text }) => {
@@ -259,7 +272,7 @@
   }
 
   // One-shot spoken feedback with a stop toggle. The engine calls onEnd/onError exactly once.
-  function toggleSpeech(text, flagKey, paintButton) {
+  function toggleSpeech(text, flagKey, paintButton, rate) {
     if (!SE() || !SE().isSupported) {
       toast('This browser cannot read aloud.', 'warn');
       return;
@@ -270,10 +283,14 @@
       paintButton(false);
       return;
     }
+    state.isPlayingVivaAudio = false;
+    state.isPlayingLateralAudio = false;
+    state.isPlayingBedAudio = false;
+    state.isPlayingRhymeAudio = false;
     state[flagKey] = true;
     paintButton(true);
     SE().speakText(text, {
-      rate: 1.0,
+      rate: rate || 1.0,
       onEnd: () => { state[flagKey] = false; paintButton(false); },
       onError: () => { state[flagKey] = false; paintButton(false); toast('Reading aloud failed on this device.', 'warn'); }
     });
@@ -293,9 +310,14 @@
       const why = window.GeminiService ? window.GeminiService.describeReason(result.fallbackReason) : '';
       note.textContent = `This is an offline estimate made on your device by matching ideas in your answer. It is not an AI review. ${why}`;
       note.hidden = false;
+    } else if (result && (result.providerLabel || result.model)) {
+      note.textContent = (result.providerLabel && result.model)
+        ? `Reviewed by ${result.providerLabel} (${result.model}).`
+        : `Reviewed by ${result.providerLabel || result.model}.`;
+      note.hidden = false;
     } else {
-      note.textContent = result && result.model ? `Reviewed by ${result.providerLabel || 'AI'} (${result.model}).` : '';
-      note.hidden = !note.textContent;
+      note.textContent = '';
+      note.hidden = true;
     }
   }
 
@@ -314,6 +336,8 @@
     lateralVoice.stop(true);
     state.isPlayingVivaAudio = false;
     state.isPlayingLateralAudio = false;
+    state.isPlayingBedAudio = false;
+    state.isPlayingRhymeAudio = false;
     updateAudioButtons();
 
     ARENAS.forEach((id, i) => {
@@ -402,7 +426,13 @@
     if (dom.vivaActivePromptText) dom.vivaActivePromptText.textContent = t.prompt;
 
     if (resetTranscript !== false) {
+      state.vivaReqToken++;
       vivaVoice.stop(true);
+      state.activeVivaResult = null;
+      state.isPlayingVivaAudio = false;
+      updateAudioButtons();
+      if (dom.gymVivaLoading) dom.gymVivaLoading.style.display = 'none';
+      if (dom.btnGymVivaSubmit) dom.btnGymVivaSubmit.disabled = false;
       if (dom.gymVivaTranscript) dom.gymVivaTranscript.value = '';
       updateVivaWordCount();
       if (dom.gymVivaResultCard) dom.gymVivaResultCard.classList.remove('active');
@@ -429,7 +459,13 @@
   }
 
   function clearVivaTranscript() {
+    state.vivaReqToken++;
     vivaVoice.stop(true);
+    state.activeVivaResult = null;
+    state.isPlayingVivaAudio = false;
+    updateAudioButtons();
+    if (dom.gymVivaLoading) dom.gymVivaLoading.style.display = 'none';
+    if (dom.btnGymVivaSubmit) dom.btnGymVivaSubmit.disabled = false;
     if (dom.gymVivaTranscript) dom.gymVivaTranscript.value = '';
     updateVivaWordCount();
     if (dom.gymVivaResultCard) dom.gymVivaResultCard.classList.remove('active');
@@ -449,6 +485,7 @@
       title: 'Custom concept',
       prompt: 'Explain the concept simply in your own words.'
     };
+    const token = ++state.vivaReqToken;
 
     if (dom.gymVivaLoading) dom.gymVivaLoading.style.display = 'flex';
     if (dom.gymVivaResultCard) dom.gymVivaResultCard.classList.remove('active');
@@ -457,6 +494,7 @@
 
     try {
       const evaluation = await window.GeminiService.evaluateOralViva(topic, text);
+      if (token !== state.vivaReqToken) return;
       state.activeVivaResult = evaluation;
       renderVivaResult(evaluation);
 
@@ -479,11 +517,14 @@
       }
       updateQuickTrophyBadgeCount();
     } catch (err) {
+      if (token !== state.vivaReqToken) return;
       console.error('[BrainGym] viva evaluation failed:', err);
       toast('The check could not run. Try again in a moment.', 'error');
     } finally {
-      if (dom.gymVivaLoading) dom.gymVivaLoading.style.display = 'none';
-      if (dom.btnGymVivaSubmit) dom.btnGymVivaSubmit.disabled = false;
+      if (token === state.vivaReqToken) {
+        if (dom.gymVivaLoading) dom.gymVivaLoading.style.display = 'none';
+        if (dom.btnGymVivaSubmit) dom.btnGymVivaSubmit.disabled = false;
+      }
     }
   }
 
@@ -520,6 +561,10 @@
     if (dom.gymVivaAudioLabel) dom.gymVivaAudioLabel.textContent = state.isPlayingVivaAudio ? 'Stop audio' : 'Listen to feedback';
     setIcon(dom.gymLateralAudioIcon, state.isPlayingLateralAudio ? 'stop' : 'volume');
     if (dom.gymLateralAudioLabel) dom.gymLateralAudioLabel.textContent = state.isPlayingLateralAudio ? 'Stop audio' : 'Listen to the review';
+    setIcon(dom.bedAudioIcon, state.isPlayingBedAudio ? 'stop' : 'volume');
+    if (dom.bedAudioLabel) dom.bedAudioLabel.textContent = state.isPlayingBedAudio ? 'Stop audio' : 'Hear the trick';
+    setIcon(dom.rhymeAudioIcon, state.isPlayingRhymeAudio ? 'stop' : 'volume');
+    if (dom.rhymeAudioLabel) dom.rhymeAudioLabel.textContent = state.isPlayingRhymeAudio ? 'Stop audio' : 'Hear the sound and rhyme';
   }
 
   function playVivaAudioFeedback() {
@@ -543,7 +588,12 @@
         if (n) selectVivaTopic((state.activeVivaIndex + 1) % n);
       });
     }
-    if (dom.gymVivaTranscript) dom.gymVivaTranscript.addEventListener('input', updateVivaWordCount);
+    if (dom.gymVivaTranscript) {
+      dom.gymVivaTranscript.addEventListener('input', () => {
+        if (vivaVoice.on) vivaVoice.stop(false, 'Microphone stopped so you can edit.');
+        updateVivaWordCount();
+      });
+    }
   }
 
   /* ------------------------------------------------------------------ */
@@ -575,6 +625,7 @@
       btn.type = 'button';
       btn.className = 'lateral-tab-btn';
       btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-controls', 'lateralChallengePanel');
       btn.textContent = plain(ch.title);
       btn.addEventListener('click', () => selectLateralChallenge(idx));
       dom.lateralChallengeSelector.appendChild(btn);
@@ -603,7 +654,13 @@
     renderBrokenSystemSchematic(ch.id);
 
     if (resetTranscript !== false) {
+      state.lateralReqToken++;
       lateralVoice.stop(true);
+      state.activeLateralResult = null;
+      state.isPlayingLateralAudio = false;
+      updateAudioButtons();
+      if (dom.gymLateralLoading) dom.gymLateralLoading.style.display = 'none';
+      if (dom.btnGymLateralSubmit) dom.btnGymLateralSubmit.disabled = false;
       if (dom.gymLateralTranscript) dom.gymLateralTranscript.value = '';
       updateLateralWordCount();
       if (dom.gymLateralResultCard) dom.gymLateralResultCard.classList.remove('active');
@@ -614,51 +671,89 @@
     if (dom.gymLateralWordCount) dom.gymLateralWordCount.textContent = plural(wordCount(dom.gymLateralTranscript && dom.gymLateralTranscript.value), 'word', 'words');
   }
 
+  function parseIngenuityScore(raw) {
+    if (raw === null || raw === undefined || raw === '') return null;
+    const n = Number(String(raw).split('/')[0].trim());
+    return Number.isFinite(n) ? n : null;
+  }
+
   // Labels use currentColor and shapes use soft mid-tones, so the drawings read in every theme
   const SCHEMATICS = {
     'monsoon-drain': {
       label: 'A courtyard drain blocked by leaves, with rainwater pooling above it',
       body: `
-        <rect x="20" y="150" width="560" height="80" fill="currentColor" opacity=".10" rx="8"/>
-        <text x="35" y="176" fill="currentColor" font-size="12" font-weight="700">Courtyard pavement</text>
-        <rect x="20" y="108" width="560" height="42" fill="#5B8FD6" opacity=".45" rx="4"/>
-        <text x="35" y="134" fill="currentColor" font-size="13" font-weight="700">Flooded rainwater, 15 cm deep</text>
-        <rect x="240" y="150" width="120" height="70" fill="#334155" rx="4"/>
-        <g stroke="#94A3B8" stroke-width="3"><line x1="260" y1="150" x2="260" y2="220"/><line x1="280" y1="150" x2="280" y2="220"/><line x1="300" y1="150" x2="300" y2="220"/><line x1="320" y1="150" x2="320" y2="220"/><line x1="340" y1="150" x2="340" y2="220"/></g>
-        <ellipse cx="280" cy="148" rx="22" ry="10" fill="#B45309"/><ellipse cx="320" cy="146" rx="25" ry="12" fill="#D97706"/><ellipse cx="300" cy="142" rx="30" ry="14" fill="#92400E"/>
-        <text x="236" y="98" fill="currentColor" font-size="12" font-weight="800">Clogged flat mesh</text>
-        <path d="M 400 90 Q 430 50 480 70" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="4,4"/>
-        <text x="396" y="40" fill="currentColor" font-size="12" font-weight="700">Spatial fix: a raised cone cage?</text>
-        <text x="396" y="58" fill="currentColor" font-size="11">Water enters from the sides even if the base is buried.</text>`
+        <defs>
+          <marker id="mfArrowDrain" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor"/>
+          </marker>
+        </defs>
+        <rect x="24" y="166" width="632" height="72" fill="currentColor" opacity=".10" rx="8"/>
+        <text x="42" y="207" fill="currentColor" font-size="12.5" font-weight="700">Courtyard pavement</text>
+        <rect x="24" y="114" width="632" height="52" fill="#5B8FD6" opacity=".42" rx="4"/>
+        <text x="42" y="145" fill="currentColor" font-size="12.5" font-weight="700">Flooded rainwater (15 cm)</text>
+        <rect x="280" y="166" width="120" height="72" fill="#334155" rx="4"/>
+        <g stroke="#94A3B8" stroke-width="3"><line x1="300" y1="166" x2="300" y2="238"/><line x1="320" y1="166" x2="320" y2="238"/><line x1="340" y1="166" x2="340" y2="238"/><line x1="360" y1="166" x2="360" y2="238"/><line x1="380" y1="166" x2="380" y2="238"/></g>
+        <ellipse cx="316" cy="162" rx="22" ry="9" fill="#B45309"/><ellipse cx="364" cy="160" rx="24" ry="10" fill="#D97706"/><ellipse cx="340" cy="154" rx="28" ry="11" fill="#92400E"/>
+        <text x="150" y="64" fill="currentColor" font-size="12.5" font-weight="700" text-anchor="middle">Clogged flat mesh</text>
+        <path d="M 226 66 Q 274 74 304 138" fill="none" stroke="currentColor" stroke-width="2" marker-end="url(#mfArrowDrain)"/>
+        <rect x="404" y="16" width="252" height="70" fill="#E3C65C" opacity=".30" stroke="#9A7A1A" stroke-width="1.5" rx="10"/>
+        <text x="418" y="40" fill="currentColor" font-size="12" font-weight="700">Fix idea: raised cone cage?</text>
+        <text x="418" y="58" fill="currentColor" font-size="10.5">Water enters from the sides</text>
+        <text x="418" y="73" fill="currentColor" font-size="10.5">even when leaves cover the base.</text>
+        <path d="M 412 86 Q 388 104 374 138" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="5,4" marker-end="url(#mfArrowDrain)"/>`
     },
     'desert-cooler': {
       label: 'A desert cooler whose fan splashes water out of the tank',
       body: `
-        <rect x="80" y="30" width="220" height="180" fill="currentColor" opacity=".08" stroke="currentColor" stroke-width="3" rx="10"/>
-        <text x="95" y="60" fill="currentColor" font-size="14" font-weight="700">Desert cooler tank</text>
-        <rect x="250" y="70" width="40" height="120" fill="#E3C65C" stroke="#9A7A1A" stroke-width="2"/>
-        <circle cx="160" cy="140" r="26" fill="none" stroke="#5B8FD6" stroke-width="4"/><path d="M160 114 L160 166 M134 140 L186 140" stroke="#5B8FD6" stroke-width="4"/>
-        <path d="M 290 80 L 390 50" stroke="#5B8FD6" stroke-width="2" stroke-dasharray="3,3"/>
-        <path d="M 290 120 L 420 120" stroke="#5B8FD6" stroke-width="2" stroke-dasharray="3,3"/>
-        <path d="M 290 160 L 380 200" stroke="#5B8FD6" stroke-width="2" stroke-dasharray="3,3"/>
-        <text x="430" y="125" fill="currentColor" font-size="13" font-weight="800">Water splashes out</text>
-        <rect x="360" y="150" width="220" height="70" fill="#E3C65C" opacity=".35" stroke="#9A7A1A" rx="8"/>
-        <text x="375" y="175" fill="currentColor" font-size="12" font-weight="700">Jugaad micro-troughs?</text>
-        <text x="375" y="195" fill="currentColor" font-size="11">Recycled perforated tubes drip evenly by gravity.</text>`
+        <defs>
+          <marker id="mfArrowCooler" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#5B8FD6"/>
+          </marker>
+        </defs>
+        <rect x="30" y="30" width="218" height="200" fill="currentColor" opacity=".08" stroke="currentColor" stroke-width="2.5" rx="10"/>
+        <text x="139" y="58" fill="currentColor" font-size="13" font-weight="700" text-anchor="middle">Desert cooler tank</text>
+        <circle cx="114" cy="140" r="28" fill="none" stroke="#5B8FD6" stroke-width="4"/><path d="M114 112 L114 168 M86 140 L142 140" stroke="#5B8FD6" stroke-width="4"/>
+        <text x="114" y="192" fill="currentColor" font-size="11" font-weight="600" text-anchor="middle">Fan</text>
+        <rect x="200" y="78" width="32" height="118" fill="#E3C65C" stroke="#9A7A1A" stroke-width="2" rx="4"/>
+        <text x="216" y="214" fill="currentColor" font-size="11" font-weight="600" text-anchor="middle">Pad</text>
+        <path d="M 244 86 Q 294 68 342 66" fill="none" stroke="#5B8FD6" stroke-width="2.2" stroke-dasharray="4,3" marker-end="url(#mfArrowCooler)"/>
+        <path d="M 244 108 L 342 96" fill="none" stroke="#5B8FD6" stroke-width="2.2" stroke-dasharray="4,3" marker-end="url(#mfArrowCooler)"/>
+        <path d="M 244 134 Q 294 128 342 118" fill="none" stroke="#5B8FD6" stroke-width="2.2" stroke-dasharray="4,3" marker-end="url(#mfArrowCooler)"/>
+        <text x="358" y="76" fill="currentColor" font-size="13" font-weight="700">Water splashes out</text>
+        <text x="358" y="96" fill="currentColor" font-size="11" opacity=".82">Uneven drops bounce off the pad.</text>
+        <rect x="354" y="140" width="302" height="86" fill="#E3C65C" opacity=".30" stroke="#9A7A1A" stroke-width="1.5" rx="10"/>
+        <text x="370" y="166" fill="currentColor" font-size="12" font-weight="700">Fix idea: micro-troughs</text>
+        <text x="370" y="187" fill="currentColor" font-size="10.5">Recycled perforated tubes drip</text>
+        <text x="370" y="204" fill="currentColor" font-size="10.5">evenly by gravity, with no power.</text>`
     },
     'default': {
       label: 'A heavy backpack with a jammed wheel at the edge of a staircase step',
       body: `
-        <path d="M 40 220 L 160 220 L 160 160 L 280 160 L 280 100 L 400 100 L 400 40 L 560 40" fill="none" stroke="currentColor" stroke-width="6" opacity=".6"/>
-        <text x="50" y="210" fill="currentColor" font-size="12" font-weight="700">Step 1</text>
-        <text x="170" y="150" fill="currentColor" font-size="12" font-weight="700">Step 2</text>
-        <text x="290" y="90" fill="currentColor" font-size="12" font-weight="700">Step 3</text>
-        <rect x="180" y="80" width="70" height="90" fill="#7C5CC4" rx="8"/>
-        <circle cx="175" cy="165" r="14" fill="#1E293B" stroke="#C0455A" stroke-width="3"/>
-        <text x="96" y="115" fill="currentColor" font-size="12" font-weight="800">Wheel jams</text>
-        <rect x="360" y="150" width="220" height="70" fill="#5B8FD6" opacity=".3" stroke="#3A68B0" rx="8"/>
-        <text x="375" y="175" fill="currentColor" font-size="12" font-weight="700">Tri-star wheel cluster?</text>
-        <text x="375" y="195" fill="currentColor" font-size="11">Three wheels pivot smoothly over step edges.</text>`
+        <defs>
+          <marker id="mfArrowStair" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#C0455A"/>
+          </marker>
+        </defs>
+        <path d="M 28 228 L 148 228 L 148 168 L 268 168 L 268 108 L 388 108 L 388 48 L 652 48" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linejoin="round" opacity=".62"/>
+        <text x="88" y="216" fill="currentColor" font-size="11.5" font-weight="700" text-anchor="middle">Step 1</text>
+        <text x="208" y="194" fill="currentColor" font-size="11.5" font-weight="700" text-anchor="middle">Step 2</text>
+        <text x="328" y="134" fill="currentColor" font-size="11.5" font-weight="700" text-anchor="middle">Step 3</text>
+        <path d="M 192 76 Q 211 58 230 76" fill="none" stroke="#7C5CC4" stroke-width="4"/>
+        <rect x="178" y="76" width="66" height="78" fill="#7C5CC4" rx="10"/>
+        <text x="211" y="120" fill="#EAF5EE" font-size="12" font-weight="700" text-anchor="middle">Bag</text>
+        <circle cx="164" cy="154" r="12" fill="#1E293B" stroke="#C0455A" stroke-width="3"/>
+        <text x="86" y="122" fill="currentColor" font-size="12" font-weight="700" text-anchor="middle">Wheel jams</text>
+        <path d="M 116 130 L 148 148" fill="none" stroke="#C0455A" stroke-width="2" marker-end="url(#mfArrowStair)"/>
+        <g transform="translate(604 94)" stroke="#3A68B0" stroke-width="2" fill="#5B8FD6" fill-opacity=".35">
+          <line x1="0" y1="0" x2="0" y2="-18"/><line x1="0" y1="0" x2="16" y2="9"/><line x1="0" y1="0" x2="-16" y2="9"/>
+          <circle cx="0" cy="-18" r="9"/><circle cx="16" cy="9" r="9"/><circle cx="-16" cy="9" r="9"/>
+          <circle cx="0" cy="0" r="3.5" fill="#3A68B0"/>
+        </g>
+        <text x="568" y="99" fill="currentColor" font-size="11" font-weight="600" text-anchor="end">3-wheel pivot</text>
+        <rect x="354" y="140" width="302" height="88" fill="#5B8FD6" opacity=".24" stroke="#3A68B0" stroke-width="1.5" rx="10"/>
+        <text x="370" y="166" fill="currentColor" font-size="12" font-weight="700">Fix idea: tri-star wheels</text>
+        <text x="370" y="187" fill="currentColor" font-size="10.5">Three linked wheels pivot smoothly</text>
+        <text x="370" y="204" fill="currentColor" font-size="10.5">over step edges without jamming.</text>`
     }
   };
 
@@ -666,7 +761,7 @@
     if (!dom.lateralSchematicViewport) return;
     const s = SCHEMATICS[challengeId] || SCHEMATICS.default;
     dom.lateralSchematicViewport.innerHTML =
-      `<svg class="lateral-schematic-svg" viewBox="0 0 600 240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${escapeHtml(s.label)}">${s.body}</svg>`;
+      `<svg class="lateral-schematic-svg" viewBox="0 0 680 260" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${escapeHtml(s.label)}">${s.body}</svg>`;
   }
 
   function loadLateralSampleSolution() {
@@ -680,7 +775,13 @@
   }
 
   function clearLateralTranscript() {
+    state.lateralReqToken++;
     lateralVoice.stop(true);
+    state.activeLateralResult = null;
+    state.isPlayingLateralAudio = false;
+    updateAudioButtons();
+    if (dom.gymLateralLoading) dom.gymLateralLoading.style.display = 'none';
+    if (dom.btnGymLateralSubmit) dom.btnGymLateralSubmit.disabled = false;
     if (dom.gymLateralTranscript) dom.gymLateralTranscript.value = '';
     updateLateralWordCount();
     if (dom.gymLateralResultCard) dom.gymLateralResultCard.classList.remove('active');
@@ -702,6 +803,7 @@
       challenge: 'Design a creative workaround using everyday items',
       badgeAwarded: '3D Spatial Architect'
     };
+    const token = ++state.lateralReqToken;
 
     if (dom.gymLateralLoading) dom.gymLateralLoading.style.display = 'flex';
     if (dom.gymLateralResultCard) dom.gymLateralResultCard.classList.remove('active');
@@ -710,10 +812,13 @@
 
     try {
       const result = await window.GeminiService.evaluateLateralChallenge(ch, text);
+      if (token !== state.lateralReqToken) return;
+      const score = parseIngenuityScore(result.ingenuityScore);
+      const earned = score === null || score >= 6;
       state.activeLateralResult = result;
-      renderLateralBadgeAward(result);
+      renderLateralBadgeAward(result, earned, score, ch);
 
-      if (window.StorageService) {
+      if (earned && window.StorageService) {
         window.StorageService.awardBadge({
           id: `badge-${ch.id}`,
           title: plain(result.badgeAwarded),
@@ -723,23 +828,40 @@
       }
       updateQuickTrophyBadgeCount();
     } catch (err) {
+      if (token !== state.lateralReqToken) return;
       console.error('[BrainGym] lateral review failed:', err);
       toast('The review could not run. Try again in a moment.', 'error');
     } finally {
-      if (dom.gymLateralLoading) dom.gymLateralLoading.style.display = 'none';
-      if (dom.btnGymLateralSubmit) dom.btnGymLateralSubmit.disabled = false;
+      if (token === state.lateralReqToken) {
+        if (dom.gymLateralLoading) dom.gymLateralLoading.style.display = 'none';
+        if (dom.btnGymLateralSubmit) dom.btnGymLateralSubmit.disabled = false;
+      }
     }
   }
 
-  function renderLateralBadgeAward(result) {
+  function renderLateralBadgeAward(result, earned, score, challenge) {
     if (!dom.gymLateralResultCard) return;
     if (dom.gymLateralBadgeIcon) {
-      dom.gymLateralBadgeIcon.textContent = result.ingenuityScore
-        ? `Superpower badge unlocked. Ingenuity ${result.ingenuityScore}`
-        : 'Superpower badge unlocked';
+      dom.gymLateralBadgeIcon.classList.toggle('needs-retry', !earned);
+      if (earned) {
+        dom.gymLateralBadgeIcon.textContent = result.ingenuityScore
+          ? `Superpower badge unlocked. Ingenuity ${result.ingenuityScore}`
+          : 'Superpower badge unlocked';
+      } else {
+        dom.gymLateralBadgeIcon.textContent = `Keep refining your fix (${score}/10)`;
+      }
     }
-    if (dom.gymLateralBadgeTitle) dom.gymLateralBadgeTitle.textContent = plain(result.badgeAwarded);
-    if (dom.gymLateralWhyItWorks) dom.gymLateralWhyItWorks.textContent = plain(result.whyItWorks);
+    if (dom.gymLateralBadgeTitle) {
+      dom.gymLateralBadgeTitle.textContent = earned
+        ? plain(result.badgeAwarded)
+        : `Almost there — aim for ${plain((challenge && challenge.badgeAwarded) || result.badgeAwarded)}`;
+    }
+    if (dom.gymLateralWhyItWorks) {
+      const base = plain(result.whyItWorks);
+      dom.gymLateralWhyItWorks.textContent = earned
+        ? base
+        : `${base ? base + ' ' : ''}Add one more concrete detail about how your fix uses gravity, shape, or everyday materials to unlock this trophy (score 6/10 or higher).`;
+    }
     sourceNote(dom.gymLateralWhyItWorks, 'gymLateralSourceNote', result);
 
     dom.gymLateralResultCard.classList.add('active');
@@ -761,7 +883,12 @@
     if (dom.btnGymLateralClear) dom.btnGymLateralClear.addEventListener('click', clearLateralTranscript);
     if (dom.btnGymLateralSubmit) dom.btnGymLateralSubmit.addEventListener('click', submitLateralSolution);
     if (dom.btnGymLateralPlayAudio) dom.btnGymLateralPlayAudio.addEventListener('click', playLateralAudioFeedback);
-    if (dom.gymLateralTranscript) dom.gymLateralTranscript.addEventListener('input', updateLateralWordCount);
+    if (dom.gymLateralTranscript) {
+      dom.gymLateralTranscript.addEventListener('input', () => {
+        if (lateralVoice.on) lateralVoice.stop(false, 'Microphone stopped so you can edit.');
+        updateLateralWordCount();
+      });
+    }
   }
 
   /* ------------------------------------------------------------------ */
@@ -790,7 +917,7 @@
     return (window.DemoData && window.DemoData.bedTrickGuide) || {};
   }
 
-  function setBedTrickMode(mode) {
+  function setBedTrickMode(mode, syncLetter) {
     state.activeTrickMode = mode;
     const guides = getBedTrickGuide();
     const g = guides[mode] || guides.bd || {};
@@ -806,26 +933,54 @@
     if (dom.bedTrickRuleText) dom.bedTrickRuleText.textContent = g.rule || '';
 
     const bd = mode === 'bd';
+    if (dom.bedVisualDiagram) dom.bedVisualDiagram.classList.toggle('pq-mode', !bd);
     if (dom.bedLeftEmoji) dom.bedLeftEmoji.textContent = bd ? '👍' : '👎';
     if (dom.bedRightEmoji) dom.bedRightEmoji.textContent = bd ? '👍' : '👎';
     if (dom.bedLeftLetter) { dom.bedLeftLetter.textContent = bd ? 'b' : 'p'; dom.bedLeftLetter.style.color = 'var(--brand)'; }
     if (dom.bedRightLetter) { dom.bedRightLetter.textContent = bd ? 'd' : 'q'; dom.bedRightLetter.style.color = 'var(--violet)'; }
     if (dom.bedLeftLabel) dom.bedLeftLabel.textContent = bd ? 'Headboard (left hand)' : 'Loop on the right (left hand)';
-    if (dom.bedRightLabel) dom.bedRightLabel.textContent = bd ? 'Footboard (right hand)' : 'Flick on the right (right hand)';
-    if (dom.bedMiddleMattress) dom.bedMiddleMattress.style.display = bd ? 'flex' : 'none';
+    if (dom.bedRightLabel) dom.bedRightLabel.textContent = bd ? 'Footboard (right hand)' : 'Loop on the left, tail right (right hand)';
+    if (dom.bedMiddleMattress) dom.bedMiddleMattress.hidden = !bd;
 
-    selectTracerLetter(bd ? 'b' : 'p', false);
+    if (syncLetter !== false) selectTracerLetter(bd ? 'b' : 'p', false);
   }
 
   function playBedTrickAudio() {
     const g = getBedTrickGuide()[state.activeTrickMode];
-    if (g && g.speech && SE()) SE().speakText(g.speech, { rate: 0.95 });
+    if (!g || !g.speech) return;
+    toggleSpeech(g.speech, 'isPlayingBedAudio', updateAudioButtons, 0.95);
+  }
+
+  function syncTracerMasteryUI() {
+    dom.tracerLetterBtns.forEach((btn) => {
+      const letter = btn.dataset.letter;
+      const mastered = state.tracedLetters.has(letter);
+      btn.classList.toggle('mastered', mastered);
+      let mark = btn.querySelector('.traced-mark');
+      if (mastered && !mark) {
+        mark = document.createElement('span');
+        mark.className = 'traced-mark';
+        mark.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><span class="sr-only">Mastered</span>';
+        btn.appendChild(mark);
+      } else if (!mastered && mark) {
+        mark.remove();
+      }
+    });
   }
 
   function selectTracerLetter(letter, speak) {
     const data = getTracerLettersData();
     if (!data[letter]) letter = 'b';
     state.activeLetter = letter;
+
+    const targetMode = (letter === 'p' || letter === 'q') ? 'pq' : 'bd';
+    if (state.activeTrickMode !== targetMode) setBedTrickMode(targetMode, false);
+
+    if (state.isPlayingRhymeAudio) {
+      if (SE()) SE().stop();
+      state.isPlayingRhymeAudio = false;
+      updateAudioButtons();
+    }
 
     const btns = dom.tracerLetterBtns;
     btns.forEach((btn) => {
@@ -834,6 +989,7 @@
       btn.setAttribute('aria-checked', String(on));
     });
     setRoving(btns, btns.findIndex((b) => b.dataset.letter === letter));
+    syncTracerMasteryUI();
 
     const d = data[letter];
     if (d) {
@@ -843,10 +999,10 @@
       if (dom.tracerGuideTitle) dom.tracerGuideTitle.textContent = `Stroke order for ${d.letter}`;
       if (dom.tracerGuideStepsList) {
         dom.tracerGuideStepsList.innerHTML = '';
-        (d.guideSteps || []).forEach((step) => {
+        (d.guideSteps || []).forEach((step, idx) => {
           const row = document.createElement('div');
           row.className = 'guide-step';
-          row.textContent = step.replace(/^\d+\.\s*/, '');
+          row.innerHTML = `<span class="step-num" aria-hidden="true">${idx + 1}</span><span>${escapeHtml(step.replace(/^\d+\.\s*/, ''))}</span>`;
           dom.tracerGuideStepsList.appendChild(row);
         });
       }
@@ -858,7 +1014,9 @@
 
   function speakTracerRhyme() {
     const d = getTracerLettersData()[state.activeLetter];
-    if (d && SE()) SE().speakText(d.phoneticAudio || d.strokeRhyme, { rate: 0.9 });
+    const text = d && (d.phoneticAudio || d.strokeRhyme);
+    if (!text) return;
+    toggleSpeech(text, 'isPlayingRhymeAudio', updateAudioButtons, 0.9);
   }
 
   /* ---------- canvas setup ---------- */
@@ -876,7 +1034,7 @@
     return { c, x };
   }
 
-  function initSandCanvas() {
+  function initSandCanvas(clearNow) {
     if (!dom.sandCanvas || sandCtx) return;
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     dom.sandCanvas.width = Math.round(W * dpr);
@@ -902,12 +1060,12 @@
     playerMask = makeMask();
     playerWide = makeMask();
     initSandEvents();
-    clearSandCanvas();
+    if (clearNow !== false) clearSandCanvas();
   }
 
   function canvasPoint(e) {
     const rect = dom.sandCanvas.getBoundingClientRect();
-    return { x: (e.clientX - rect.left) * (W / rect.width), y: (e.clientY - rect.top) * (H / rect.height) };
+    return { x: (e.clientX - rect.left) * (W / (rect.width || W)), y: (e.clientY - rect.top) * (H / (rect.height || H)) };
   }
 
   function initSandEvents() {
@@ -929,7 +1087,10 @@
     });
 
     const finish = (e) => {
-      if (state.isTracing && e.pointerId === state.activePointer) endSandStroke();
+      if (state.isTracing && e.pointerId === state.activePointer) {
+        try { canvas.releasePointerCapture(e.pointerId); } catch (err) { /* already released */ }
+        endSandStroke();
+      }
     };
     canvas.addEventListener('pointerup', finish);
     canvas.addEventListener('pointercancel', finish);
@@ -950,6 +1111,16 @@
     state.isTracing = true;
     state.lastX = p.x;
     state.lastY = p.y;
+    if (sandCtx) {
+      sandCtx.save();
+      sandCtx.beginPath();
+      sandCtx.arc(p.x, p.y, state.strokeWidth / 2, 0, Math.PI * 2);
+      sandCtx.fillStyle = state.glowColor;
+      sandCtx.shadowColor = state.glowColor;
+      sandCtx.shadowBlur = 16;
+      sandCtx.fill();
+      sandCtx.restore();
+    }
     maskSegment(p.x, p.y, p.x, p.y);
     spawnSandParticles(p.x, p.y, 10);
   }
@@ -981,11 +1152,11 @@
   }
 
   function endSandStroke() {
+    if (!state.isTracing) return;
     state.isTracing = false;
     state.activePointer = null;
     state.tracedStrokeCount++;
     if (dom.sandStrokeCountText) dom.sandStrokeCountText.textContent = `Strokes traced: ${state.tracedStrokeCount}`;
-    if (dom.sandStencilHint) dom.sandStencilHint.style.opacity = '0';
   }
 
   /* ---------- particles (own layer, loop runs only while there is something to draw) ---------- */
@@ -1048,26 +1219,26 @@
     const cx = W / 2;
     ctx.beginPath();
     if (letter === 'b') {
-      ctx.moveTo(cx - 60, 80); ctx.lineTo(cx - 60, 300);
-      ctx.moveTo(cx - 5, 190); ctx.arc(cx - 5, 245, 55, -Math.PI / 2, Math.PI / 2, false);
+      ctx.moveTo(cx - 55, 80); ctx.lineTo(cx - 55, 300);
+      ctx.moveTo(cx, 190); ctx.arc(cx, 245, 55, -Math.PI / 2, Math.PI * 1.5, false);
     } else if (letter === 'd') {
-      ctx.moveTo(cx - 5, 190); ctx.arc(cx - 5, 245, 55, -Math.PI / 2, Math.PI / 2, true);
-      ctx.moveTo(cx + 50, 80); ctx.lineTo(cx + 50, 300);
+      ctx.moveTo(cx, 190); ctx.arc(cx, 245, 55, -Math.PI / 2, Math.PI * 1.5, false);
+      ctx.moveTo(cx + 55, 80); ctx.lineTo(cx + 55, 300);
     } else if (letter === 'p') {
-      ctx.moveTo(cx - 60, 190); ctx.lineTo(cx - 60, 380);
-      ctx.moveTo(cx - 5, 190); ctx.arc(cx - 5, 245, 55, -Math.PI / 2, Math.PI / 2, false);
+      ctx.moveTo(cx - 55, 190); ctx.lineTo(cx - 55, 380);
+      ctx.moveTo(cx, 190); ctx.arc(cx, 245, 55, -Math.PI / 2, Math.PI * 1.5, false);
     } else {
-      ctx.moveTo(cx + 50, 245); ctx.arc(cx - 5, 245, 55, 0, Math.PI * 2, false);
-      ctx.moveTo(cx + 50, 190); ctx.lineTo(cx + 50, 380); ctx.lineTo(cx + 70, 365);
+      ctx.moveTo(cx, 190); ctx.arc(cx, 245, 55, -Math.PI / 2, Math.PI * 1.5, false);
+      ctx.moveTo(cx + 55, 190); ctx.lineTo(cx + 55, 380); ctx.lineTo(cx + 75, 365);
     }
     ctx.stroke();
   }
 
   const START_DOTS = {
-    b: [[-60, 80, '1'], [-60, 245, '2']],
-    d: [[40, 195, '1'], [50, 80, '2']],
-    p: [[-60, 190, '1'], [-60, 245, '2']],
-    q: [[40, 195, '1'], [50, 190, '2']]
+    b: [[-55, 80, '1'], [0, 190, '2']],
+    d: [[0, 190, '1'], [55, 80, '2']],
+    p: [[-55, 190, '1'], [0, 190, '2']],
+    q: [[0, 190, '1'], [55, 190, '2']]
   };
 
   function clearSandCanvas() {
@@ -1076,7 +1247,7 @@
     sandCtx.fillStyle = '#232A3C';
     sandCtx.fillRect(0, 0, W, H);
     sandCtx.save();
-    sandCtx.fillStyle = 'rgba(255, 255, 255, 0.025)';
+    sandCtx.fillStyle = 'rgba(227, 224, 212, 0.03)';
     for (let i = 0; i < 400; i++) sandCtx.fillRect(Math.random() * W, Math.random() * H, 1.5, 1.5);
     sandCtx.restore();
 
@@ -1086,22 +1257,27 @@
     sandCtx.lineWidth = GROOVE;
     sandCtx.lineCap = 'round';
     sandCtx.lineJoin = 'round';
-    sandCtx.strokeStyle = 'rgba(255, 255, 255, 0.10)';
+    sandCtx.strokeStyle = 'rgba(227, 224, 212, 0.20)';
+    drawLetterPath(sandCtx, state.activeLetter);
+    sandCtx.lineWidth = 2;
+    sandCtx.setLineDash([7, 7]);
+    sandCtx.strokeStyle = 'rgba(227, 224, 212, 0.45)';
     drawLetterPath(sandCtx, state.activeLetter);
     sandCtx.restore();
 
-    (START_DOTS[state.activeLetter] || []).forEach(([dx, y, label]) => drawStartDot(W / 2 + dx, y, label));
+    // Draw dot 2 first so dot 1 always sits clearly on top
+    (START_DOTS[state.activeLetter] || []).slice().reverse().forEach(([dx, y, label]) => drawStartDot(W / 2 + dx, y, label));
 
     // A fresh letter starts a fresh attempt
     state.tracedStrokeCount = 0;
     state.isTracing = false;
+    state.activePointer = null;
     if (playerMask) {
       playerMask.x.clearRect(0, 0, W, H);
       playerWide.x.clearRect(0, 0, W, H);
     }
     stopParticles();
     if (dom.sandStrokeCountText) dom.sandStrokeCountText.textContent = 'Strokes traced: 0';
-    if (dom.sandStencilHint) dom.sandStencilHint.style.opacity = '';
   }
 
   function drawHandwritingGuidelines() {
@@ -1196,6 +1372,7 @@
     }
 
     state.tracedLetters.add(letter);
+    syncTracerMasteryUI();
     if (window.StorageService) window.StorageService.markLetterTraced(letter);
 
     const S = window.StorageService;
@@ -1207,7 +1384,7 @@
     }
     updateQuickTrophyBadgeCount();
     toast(`Well done. You traced the letter ${letter} accurately.`, 'success');
-    if (SE()) SE().speakText(`Shabaash! You traced the letter ${letter} beautifully.`, { rate: 1.0 });
+    if (SE() && SE().isSupported) SE().speakText(`Shabaash! You traced the letter ${letter} beautifully.`, { rate: 1.0 });
   }
 
   function initTracerControls() {
@@ -1235,16 +1412,24 @@
       on.setAttribute('aria-pressed', 'true');
       if (off) { off.classList.remove('active'); off.setAttribute('aria-pressed', 'false'); }
     };
-    if (dom.btnSandStrokeMed) dom.btnSandStrokeMed.addEventListener('click', () => setWidth(10, dom.btnSandStrokeMed, dom.btnSandStrokeBold));
-    if (dom.btnSandStrokeBold) dom.btnSandStrokeBold.addEventListener('click', () => setWidth(18, dom.btnSandStrokeBold, dom.btnSandStrokeMed));
+    if (dom.btnSandStrokeMed) {
+      dom.btnSandStrokeMed.setAttribute('aria-pressed', String(dom.btnSandStrokeMed.classList.contains('active')));
+      dom.btnSandStrokeMed.addEventListener('click', () => setWidth(10, dom.btnSandStrokeMed, dom.btnSandStrokeBold));
+    }
+    if (dom.btnSandStrokeBold) {
+      dom.btnSandStrokeBold.setAttribute('aria-pressed', String(dom.btnSandStrokeBold.classList.contains('active')));
+      dom.btnSandStrokeBold.addEventListener('click', () => setWidth(18, dom.btnSandStrokeBold, dom.btnSandStrokeMed));
+    }
 
     if (dom.btnSandClear) dom.btnSandClear.addEventListener('click', clearSandCanvas);
     if (dom.btnSandCheckTrace) dom.btnSandCheckTrace.addEventListener('click', checkSandTracing);
 
     // Progress from earlier visits
-    (window.StorageService ? window.StorageService.getTracedLetters() : []).forEach((l) => state.tracedLetters.add(l));
+    (window.StorageService ? window.StorageService.getTracedLetters() : []).forEach((l) => {
+      if (VALID_LETTERS.includes(l)) state.tracedLetters.add(l);
+    });
 
-    initSandCanvas();
+    initSandCanvas(false);
     setBedTrickMode('bd');
   }
 
@@ -1261,16 +1446,23 @@
     { id: 'badge-mirror-pq', title: 'Mirror master: p and q', icon: 'hand', category: 'Multisensory tracing', desc: 'Traced p and q correctly in glowing sand.' }
   ];
 
+  function getUnlockedCanonicalCount(unlocked) {
+    return ALL_SUPERPOWER_BADGES.filter((b) => unlocked.some((u) => u.id === b.id)).length;
+  }
+
   function renderTrophyWall() {
     const unlocked = window.StorageService ? window.StorageService.getBadges() : [];
     const vivas = window.StorageService ? window.StorageService.getVivaHistory() : [];
+    const stats = (window.StorageService && typeof window.StorageService.getStats === 'function') ? window.StorageService.getStats() : {};
 
-    if (dom.trophyVivaCount) dom.trophyVivaCount.textContent = vivas.length;
+    if (dom.trophyVivaCount) dom.trophyVivaCount.textContent = Math.max(vivas.length, Number(stats.completedVivas) || 0);
     if (dom.trophyBadgeCount) {
-      const count = ALL_SUPERPOWER_BADGES.filter((b) => unlocked.some((u) => u.id === b.id)).length;
-      dom.trophyBadgeCount.textContent = `${count} / ${ALL_SUPERPOWER_BADGES.length}`;
+      dom.trophyBadgeCount.textContent = `${getUnlockedCanonicalCount(unlocked)} / ${ALL_SUPERPOWER_BADGES.length}`;
     }
-    if (dom.trophyLetterMastery) dom.trophyLetterMastery.textContent = `${state.tracedLetters.size} / 4`;
+    if (dom.trophyLetterMastery) {
+      const masteredCount = VALID_LETTERS.filter((l) => state.tracedLetters.has(l)).length;
+      dom.trophyLetterMastery.textContent = `${masteredCount} / ${VALID_LETTERS.length}`;
+    }
 
     if (dom.trophyGridContainer) {
       dom.trophyGridContainer.innerHTML = '';
@@ -1291,7 +1483,8 @@
 
   function updateQuickTrophyBadgeCount() {
     const unlocked = window.StorageService ? window.StorageService.getBadges() : [];
-    if (dom.quickTrophyCountLabel) dom.quickTrophyCountLabel.textContent = `${plural(unlocked.length, 'badge', 'badges')} unlocked`;
+    const count = getUnlockedCanonicalCount(unlocked);
+    if (dom.quickTrophyCountLabel) dom.quickTrophyCountLabel.textContent = `${plural(count, 'badge', 'badges')} unlocked`;
   }
 
   /* ------------------------------------------------------------------ */
@@ -1317,12 +1510,15 @@
     document.addEventListener('mindforge:tabchange', (e) => {
       if (e.detail && e.detail.tab === 'gym') {
         updateQuickTrophyBadgeCount();
+        if (state.activeSubArena === 'trophies') renderTrophyWall();
         return;
       }
       vivaVoice.stop(true);
       lateralVoice.stop(true);
       state.isPlayingVivaAudio = false;
       state.isPlayingLateralAudio = false;
+      state.isPlayingBedAudio = false;
+      state.isPlayingRhymeAudio = false;
       updateAudioButtons();
       stopParticles();
     });

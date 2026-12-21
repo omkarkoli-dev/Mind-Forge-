@@ -10,7 +10,7 @@
  * Bump VERSION whenever you change CORE_ASSETS. Old caches are deleted on activate.
  */
 
-const VERSION = 'mindforge-2.2.4';
+const VERSION = 'mindforge-2.2.5';
 const SHELL_CACHE = VERSION + '-shell';
 const RUNTIME_CACHE = VERSION + '-runtime';
 const NETWORK_TIMEOUT_MS = 4000;

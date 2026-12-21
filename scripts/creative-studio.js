@@ -87,7 +87,7 @@
       canvasEmptyHint: $('canvasEmptyHint'),
       toolBtns: Array.from(document.querySelectorAll('.canvas-tool-btn[data-tool]')),
       colorBtns: Array.from(document.querySelectorAll('.color-swatch-btn')),
-      strokeBtns: Array.from(document.querySelectorAll('.stroke-chip-btn')),
+      strokeBtns: Array.from(document.querySelectorAll('.stroke-chip-btn[data-stroke]')),
       btnUndo: $('btnUndoCanvas'),
       btnRedo: $('btnRedoCanvas'),
       btnToggleGrid: $('btnToggleGrid'),

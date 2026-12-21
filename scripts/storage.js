@@ -403,7 +403,9 @@
     awardBadge: function (badge) {
       try {
         const current = this.getBadges();
-        const existingIdx = current.findIndex(b => b.id === badge.id || b.title === badge.title);
+        const existingIdx = badge && badge.id
+          ? current.findIndex(b => b.id === badge.id)
+          : current.findIndex(b => b.title === badge.title);
         if (existingIdx >= 0) {
           current[existingIdx] = { ...current[existingIdx], ...badge, unlockedAt: Date.now() };
         } else {

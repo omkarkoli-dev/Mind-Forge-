@@ -750,7 +750,7 @@
                 <p id="vivaActivePromptText">Imagine you are explaining photosynthesis to a curious younger kid.</p>
               </div>
               <div class="toolbar">
-                <button type="button" class="gym-mic-btn" id="btnGymVivaMic" aria-label="Start or stop the microphone">
+                <button type="button" class="gym-mic-btn" id="btnGymVivaMic">
                   <span id="gymVivaMicIcon" aria-hidden="true"><svg class="icon"><use href="#i-mic"/></svg></span>
                   <span id="gymVivaMicLabel">Start speaking</span>
                 </button>
@@ -806,13 +806,14 @@
             <section class="card">
               <div class="card-head"><div><h3>Where big-picture and spatial minds shine</h3><p class="card-sub">Look at the broken system, then say how you would fix it with everyday objects. No motors, no money.</p></div></div>
               <div class="lateral-challenge-selector" id="lateralChallengeSelector" role="tablist" aria-label="Challenges"></div>
+              <div id="lateralChallengePanel" role="tabpanel">
               <span id="lateralActiveBadgeTag" class="badge-tag">Superpower target</span>
               <h3 id="lateralActiveTitle" style="margin:10px 0 6px;">The blocked school courtyard drain</h3>
               <p id="lateralActiveScenario"></p>
               <p><strong id="lateralActiveChallenge"></strong></p>
               <div id="lateralSchematicViewport"></div>
               <div class="toolbar" style="margin-top:16px;">
-                <button type="button" class="gym-mic-btn" id="btnGymLateralMic" aria-label="Start or stop the microphone">
+                <button type="button" class="gym-mic-btn" id="btnGymLateralMic">
                   <span id="gymLateralMicIcon" aria-hidden="true"><svg class="icon"><use href="#i-mic"/></svg></span>
                   <span id="gymLateralMicLabel">Say your fix</span>
                 </button>
@@ -828,6 +829,7 @@
               <textarea id="gymLateralTranscript" class="viva-transcript-box" placeholder="Describe your fix here."></textarea>
               <div class="modal-actions" style="justify-content:flex-start;">
                 <button type="button" class="btn btn-comfort btn-primary" id="btnGymLateralSubmit"><svg class="icon" aria-hidden="true"><use href="#i-sparkle"/></svg><span>Submit my fix and earn a badge</span></button>
+              </div>
               </div>
             </section>
 
@@ -884,7 +886,7 @@
                 </div>
               </div>
               <p id="bedTrickRuleText"></p>
-              <button type="button" class="btn btn-comfort btn-primary btn-sm" id="btnPlayBedStoryAudio"><svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg><span>Hear the trick</span></button>
+              <button type="button" class="btn btn-comfort btn-primary btn-sm" id="btnPlayBedStoryAudio"><span id="bedAudioIcon" aria-hidden="true"><svg class="icon"><use href="#i-volume"/></svg></span><span id="bedAudioLabel">Hear the trick</span></button>
             </section>
 
             <section class="card">
@@ -898,7 +900,7 @@
               <div class="toolbar">
                 <span class="badge-tag" id="tracerActiveLetterBadge">Letter b, sound /b/</span>
                 <span id="tracerActiveWordEmoji"></span>
-                <button type="button" class="btn btn-comfort btn-primary btn-sm" id="btnTracerSpeakRhyme"><svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg><span>Hear the sound and rhyme</span></button>
+                <button type="button" class="btn btn-comfort btn-primary btn-sm" id="btnTracerSpeakRhyme"><span id="rhymeAudioIcon" aria-hidden="true"><svg class="icon"><use href="#i-volume"/></svg></span><span id="rhymeAudioLabel">Hear the sound and rhyme</span></button>
               </div>
               <p id="tracerActiveRhyme" style="margin-top:10px;"></p>
             </section>
@@ -907,23 +909,23 @@
               <div class="toolbar" style="margin-bottom:12px;">
                 <span class="field-hint">Glow colour</span>
                 <div class="tool-group" role="group" aria-label="Glow colour">
-                  <button type="button" class="sand-color-btn active" data-glow="#F59E0B" style="--glow:#F59E0B" aria-label="Amber glow"></button>
-                  <button type="button" class="sand-color-btn" data-glow="#06B6D4" style="--glow:#06B6D4" aria-label="Cyan glow"></button>
-                  <button type="button" class="sand-color-btn" data-glow="#10B981" style="--glow:#10B981" aria-label="Green glow"></button>
-                  <button type="button" class="sand-color-btn" data-glow="#F43F5E" style="--glow:#F43F5E" aria-label="Rose glow"></button>
-                  <button type="button" class="sand-color-btn" data-glow="#8B5CF6" style="--glow:#8B5CF6" aria-label="Violet glow"></button>
+                  <button type="button" class="sand-color-btn active" data-glow="#F59E0B" style="--glow:#F59E0B" aria-label="Amber glow" title="Amber"></button>
+                  <button type="button" class="sand-color-btn" data-glow="#06B6D4" style="--glow:#06B6D4" aria-label="Cyan glow" title="Cyan"></button>
+                  <button type="button" class="sand-color-btn" data-glow="#10B981" style="--glow:#10B981" aria-label="Green glow" title="Green"></button>
+                  <button type="button" class="sand-color-btn" data-glow="#F43F5E" style="--glow:#F43F5E" aria-label="Rose glow" title="Rose"></button>
+                  <button type="button" class="sand-color-btn" data-glow="#8B5CF6" style="--glow:#8B5CF6" aria-label="Violet glow" title="Violet"></button>
                 </div>
                 <div class="tool-group" role="group" aria-label="Sand thickness">
-                  <button type="button" class="stroke-chip-btn active" id="btnSandStrokeMed" data-sand-stroke="10">Medium</button>
-                  <button type="button" class="stroke-chip-btn" id="btnSandStrokeBold" data-sand-stroke="18">Thick</button>
+                  <button type="button" class="stroke-chip-btn active" id="btnSandStrokeMed" data-sand-stroke="10" aria-pressed="true">Medium</button>
+                  <button type="button" class="stroke-chip-btn" id="btnSandStrokeBold" data-sand-stroke="18" aria-pressed="false">Thick</button>
                 </div>
                 <button type="button" class="btn btn-comfort btn-sm" id="btnSandClear"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span>Clear sand</span></button>
                 <button type="button" class="btn btn-comfort btn-primary btn-sm" id="btnSandCheckTrace"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><span>Check my trace</span></button>
               </div>
               <div class="sand-canvas-container" id="sandCanvasContainer">
                 <canvas id="sandCanvas" class="sand-canvas" width="760" height="420" aria-label="Sand tracing area. Trace the letter with a mouse, pen or finger."></canvas>
-                <div class="sand-stencil-hint" id="sandStencilHint">Trace the glowing letter with your mouse, pen or finger</div>
               </div>
+              <p class="sand-stencil-hint" id="sandStencilHint">Start at the green dot marked 1 and follow the dashed path with your mouse, pen or finger.</p>
               <div class="toolbar" style="justify-content:space-between; margin-top:10px;">
                 <span class="field-hint">Feel the glowing trail as you follow the letter.</span>
                 <span class="field-hint" id="sandStrokeCountText">Strokes traced: 0</span>
@@ -932,7 +934,7 @@
 
             <section class="card">
               <h4 style="margin-bottom:10px;"><span id="tracerGuideTitle">Stroke order for b</span></h4>
-              <div id="tracerGuideStepsList" style="display:flex; flex-direction:column; gap:8px;"></div>
+              <div id="tracerGuideStepsList" class="guide-steps-list"></div>
             </section>
           </div>
 
