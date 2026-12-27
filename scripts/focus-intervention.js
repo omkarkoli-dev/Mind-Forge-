@@ -353,15 +353,18 @@
     }
   }
 
-  function openMiniGame(topicOverride) {
+  function openMiniGame(topicOverride, options) {
     if (typeof document === 'undefined') return;
+    const opts = options || {};
     const ctx = contextStore.peek() || detectCurrentContext();
     const modal = document.getElementById('focusGameModal');
     if (!modal) return;
 
-    // In Phase 5, window.FocusGameRunner can take over rendering here if present
+    // In Phase 5+, window.FocusGameRunner renders the 10-game arcade suite + 3 classic templates
     if (window.FocusGameRunner && typeof window.FocusGameRunner.openForTopic === 'function') {
       window.FocusGameRunner.openForTopic(topicOverride || ctx.lessonTitle || 'Active Learning', {
+        autoLaunch: Boolean(opts.autoLaunch),
+        gameId: opts.gameId || null,
         onExit: () => restoreSavedContext()
       });
       return;

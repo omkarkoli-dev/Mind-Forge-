@@ -182,6 +182,8 @@ test('Phase 3+: analyzePresenceFrame detects dark frames, seated presence, and e
   assert.equal(seatedRes.available, true);
   assert.equal(seatedRes.faceLikelyPresent, true);
   assert.ok(seatedRes.skinRatio > 0.15);
+  assert.equal(seatedRes.trackPoints.length, 10);
+  assert.ok(seatedRes.faceBox && seatedRes.faceBox.width > 0);
 
   // Empty chair / wall that differs sharply from seated baseline (no skin tone, no motion)
   const emptyWall = new Uint8ClampedArray(64 * 48 * 4);
@@ -198,7 +200,79 @@ test('Phase 3+: analyzePresenceFrame detects dark frames, seated presence, and e
   assert.equal(emptyStable.available, true);
   assert.equal(emptyStable.faceLikelyPresent, false);
   assert.equal(emptyStable.statusLabel, 'Seat looks empty');
+  assert.equal(emptyStable.trackPoints.length, 0);
   assert.ok(emptyRes.baselineDiff > 20);
+});
+
+test('ML FaceLandmarker: detects missing face, head-down tilt, side turn, and beige-wall/dark-hair fallback', () => {
+  // 1. No face (e.g. looking straight down showing only top of head/headphones)
+  const noFace = FocusCamera.evaluateMediaPipeResult([], [], null);
+  assert.equal(noFace.faceDetected, false);
+  assert.equal(noFace.lookingAway, true);
+  assert.equal(noFace.reason, 'No face visible');
+  assert.equal(noFace.trackPoints.length, 0);
+
+  // 2. Neutral synthetic 478 landmarks centered on screen + identity matrix
+  const makeNeutralLm = () => {
+    const arr = new Array(478).fill(null).map(() => ({ x: 0.5, y: 0.45, z: 0 }));
+    arr[10] = { x: 0.5, y: 0.25, z: 0 };
+    arr[152] = { x: 0.5, y: 0.72, z: 0 };
+    arr[234] = { x: 0.34, y: 0.48, z: 0 };
+    arr[454] = { x: 0.66, y: 0.48, z: 0 };
+    arr[33] = { x: 0.42, y: 0.40, z: 0 };
+    arr[263] = { x: 0.58, y: 0.40, z: 0 };
+    arr[1] = { x: 0.5, y: 0.52, z: -0.05 };
+    return arr;
+  };
+  const identityMat = [1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1];
+  const neutralRes = FocusCamera.evaluateMediaPipeResult([makeNeutralLm()], [{ data: identityMat }], null);
+  assert.equal(neutralRes.faceDetected, true);
+  assert.equal(neutralRes.lookingAway, false);
+  assert.ok(neutralRes.trackPoints.length >= 25);
+
+  // 3. Turned sideways (yaw = 32 deg)
+  const yawRad = (32 * Math.PI) / 180;
+  const yawMat = [
+    Math.cos(yawRad), 0, -Math.sin(yawRad), 0,
+    0, 1, 0, 0,
+    Math.sin(yawRad), 0, Math.cos(yawRad), 0,
+    0, 0, 0, 1
+  ];
+  const sideRes = FocusCamera.evaluateMediaPipeResult([makeNeutralLm()], [{ data: yawMat }], { yawDeg: 0, pitchDeg: 0 });
+  assert.equal(sideRes.lookingAway, true);
+  assert.match(sideRes.reason, /Looking side/i);
+
+  // 4. Head tilted down (pitch = 28 deg)
+  const pitchRad = (28 * Math.PI) / 180;
+  const pitchMat = [
+    1, 0, 0, 0,
+    0, Math.cos(pitchRad), Math.sin(pitchRad), 0,
+    0, -Math.sin(pitchRad), Math.cos(pitchRad), 0,
+    0, 0, 0, 1
+  ];
+  const downRes = FocusCamera.evaluateMediaPipeResult([makeNeutralLm()], [{ data: pitchMat }], { yawDeg: 0, pitchDeg: 0 });
+  assert.equal(downRes.lookingAway, true);
+  assert.match(downRes.reason, /tilted away/i);
+
+  // 5. Fallback: warm beige wall + dark hair top-of-head (exact real-world screenshot pose)
+  const seated = new Uint8ClampedArray(64 * 48 * 4);
+  const headDown = new Uint8ClampedArray(64 * 48 * 4);
+  for (let i = 0; i < 64 * 48; i++) {
+    const x = i % 64;
+    const y = Math.floor(i / 64);
+    const idx = i * 4;
+    // Beige wall everywhere
+    seated[idx] = 205; seated[idx + 1] = 186; seated[idx + 2] = 152; seated[idx + 3] = 255;
+    headDown[idx] = 205; headDown[idx + 1] = 186; headDown[idx + 2] = 152; headDown[idx + 3] = 255;
+    // Dark hair covering center in head-down frame
+    const inHair = x >= 18 && x <= 46 && y >= 18 && y <= 46;
+    if (inHair) {
+      headDown[idx] = 38; headDown[idx + 1] = 30; headDown[idx + 2] = 28; headDown[idx + 3] = 255;
+    }
+  }
+  const downFallback = FocusCamera.analyzePresenceFrame(headDown, 64, 48, null, new Float32Array(64 * 48).fill(180));
+  assert.equal(downFallback.faceLikelyPresent, false);
+  assert.equal(downFallback.trackPoints.length, 0);
 });
 
 test('Phase 3+: default distraction timer is 20s and starts immediately on visual absence or blur', () => {

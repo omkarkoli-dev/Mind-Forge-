@@ -1,16 +1,15 @@
 /**
- * MINDFORGE V3 - Reusable Game Template Runner (Phase 5)
+ * MINDFORGE V3 - Unified Mini-Game Runner
  *
- * Renders three trusted, prebuilt educational game templates inside #focusGameModal
- * using ONLY validated JSON data from FocusGameService:
- *   1. Multiple-Choice Quiz Challenge ('multiple-choice')
- *   2. Concept Matching ('concept-match')
- *   3. Fill in the Blanks ('fill-blanks')
+ * Hosts BOTH:
+ *   1. Arcade Suite (10 preloaded animated games via window.MindForgeGames + GameDataAdapter)
+ *   2. Classic Check (3 calm text templates via FocusGameService)
+ * inside MindForge's real #focusGameModal dialog using window.UI.openModal/closeModal.
  *
  * Security & Accessibility rules:
- * - Renders model output strictly via textContent (NEVER innerHTML or eval).
- * - Never executes code or markup returned by Gemini.
- * - Calm, untimed, zero-penalty UX with keyboard access and prominent Return to learning.
+ * - Renders model output strictly via textContent / DOM helpers (no HTML parsing or script evaluation).
+ * - Always calls activeHandle.destroy() on game switch, modal close, or Escape.
+ * - Zero timers/penalties; prominent Return to learning button.
  */
 
 (function (window, document) {
@@ -23,30 +22,199 @@
   };
 
   let state = {
+    view: 'arcade', // 'arcade' | 'classic'
     topicTitle: 'Active Learning',
+    difficulty: 'easy',
+    language: 'en',
     templateId: 'multiple-choice',
     payload: null,
     source: 'fallback',
     index: 0,
     answered: null,
     showHint: false,
-    // Concept match state
     selectedTermId: null,
     matchedIds: [],
     lastMatchFeedback: '',
-    onExit: null
+    onExit: null,
+    onComplete: null,
+    onProgress: null
   };
 
+  let activeArcadeHandle = null;
+  let rotationIndex = 0;
   let initialized = false;
+
+  function destroyArcade() {
+    if (activeArcadeHandle && typeof activeArcadeHandle.destroy === 'function') {
+      try { activeArcadeHandle.destroy(); } catch (_err) {}
+    }
+    activeArcadeHandle = null;
+  }
+
+  function closeModalSafely() {
+    destroyArcade();
+    const modal = document.getElementById('focusGameModal');
+    if (modal && window.UI && typeof window.UI.closeModal === 'function') {
+      window.UI.closeModal(modal);
+    }
+  }
 
   function setStatusBadge(source, providerLabel) {
     const badge = document.getElementById('focusGameSourceBadge');
     if (!badge) return;
     if (source === 'cache') badge.textContent = 'Loaded from local cache';
-    else if (source === 'ai') badge.textContent = `Fresh topic questions (${providerLabel || 'AI'})`;
-    else if (source === 'loading') badge.textContent = 'Preparing calm questions...';
-    else badge.textContent = 'Built-in offline reset';
+    else if (source === 'ai' || source === 'gemini') badge.textContent = `Fresh topic data (${providerLabel || 'AI'})`;
+    else if (source === 'loading') badge.textContent = 'Preparing calm activity...';
+    else badge.textContent = 'Built-in offline pack';
   }
+
+  function syncModeButtons() {
+    const arcadeBtn = document.getElementById('btnGameModeArcade');
+    const classicBtn = document.getElementById('btnGameModeClassic');
+    const arcadeHost = document.getElementById('mfgArcadeContainer');
+    const classicView = document.getElementById('classicGameView');
+    const isArcade = state.view === 'arcade' && Boolean(window.MindForgeGames);
+
+    if (arcadeBtn) {
+      arcadeBtn.classList.toggle('active', isArcade);
+      arcadeBtn.setAttribute('aria-pressed', String(isArcade));
+    }
+    if (classicBtn) {
+      classicBtn.classList.toggle('active', !isArcade);
+      classicBtn.setAttribute('aria-pressed', String(!isArcade));
+    }
+    if (arcadeHost) arcadeHost.style.display = isArcade ? 'block' : 'none';
+    if (classicView) classicView.style.display = isArcade ? 'none' : 'block';
+    const footerReturn = document.getElementById('btnFocusGameReturn');
+    if (footerReturn && !isArcade) footerReturn.style.display = '';
+  }
+
+  function getNextRotatingGameId() {
+    if (!window.MindForgeGames) return null;
+    const list = window.MindForgeGames.list();
+    if (!list.length) return null;
+    const pick = list[rotationIndex % list.length];
+    rotationIndex = (rotationIndex + 1) % list.length;
+    return pick.id;
+  }
+
+  function peekNextRotatingGameId() {
+    if (!window.MindForgeGames) return null;
+    const list = window.MindForgeGames.list();
+    if (!list.length) return null;
+    return list[rotationIndex % list.length].id;
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /* Arcade Suite (10 Preloaded Animated Games)                               */
+  /* ------------------------------------------------------------------------ */
+
+  async function launchArcadeGame(gameId, forceRegenerate) {
+    const host = document.getElementById('mfgArcadeContainer');
+    if (!host || !window.MindForgeGames || !window.GameDataAdapter) return;
+    const U = window.MindForgeGames.utils;
+    const meta = window.MindForgeGames.get(gameId);
+    if (!meta) return;
+
+    destroyArcade();
+    U.clearNode(host);
+
+    const titleEl = document.getElementById('focusGameModalTitle');
+    const instEl = document.getElementById('focusGameInstructions');
+    if (titleEl) titleEl.textContent = meta.title;
+    if (instEl) instEl.textContent = `Topic: ${state.topicTitle} · ${meta.tagline}`;
+
+    const loadingBox = U.el('div', { className: 'mfg-root' }, [
+      U.el('div', { className: 'mfg-instruction', text: `Loading ${meta.title} for ${state.topicTitle}...` })
+    ]);
+    host.appendChild(loadingBox);
+
+    const result = await window.GameDataAdapter.getPack(
+      state.topicTitle,
+      gameId,
+      state.difficulty,
+      state.language,
+      { forceRegenerate: Boolean(forceRegenerate) }
+    );
+
+    if (state.view !== 'arcade') return;
+    destroyArcade();
+    U.clearNode(host);
+
+    // Compact action strip above the mounted game (switch game, refresh data, source badge)
+    const srcText = result.source === 'gemini'
+      ? `Data filled by ${result.providerLabel || 'AI'}`
+      : result.source === 'cache'
+        ? 'Loaded from local cache'
+        : 'Offline starter pack';
+
+    const switchBtn = U.el('button', { type: 'button', className: 'btn btn-comfort btn-sm', text: 'All 10 games' });
+    switchBtn.addEventListener('click', () => renderArcadePicker());
+
+    const refreshBtn = U.el('button', { type: 'button', className: 'btn btn-comfort btn-sm', text: 'New topic data' });
+    refreshBtn.addEventListener('click', () => launchArcadeGame(gameId, true));
+
+    const strip = U.el('div', { className: 'mfg-launch-strip' }, [
+      U.el('span', { className: 'badge-tag', text: srcText }),
+      U.el('div', { className: 'mfg-launch-actions' }, [refreshBtn, switchBtn])
+    ]);
+    host.appendChild(strip);
+
+    const stage = U.el('div', { className: 'mfg-game-stage' });
+    host.appendChild(stage);
+
+    const footerReturn = document.getElementById('btnFocusGameReturn');
+    if (footerReturn) footerReturn.style.display = 'none';
+
+    activeArcadeHandle = window.MindForgeGames.mount(gameId, stage, result.pack, {
+      onProgress: state.onProgress || function noop() {},
+      onComplete: state.onComplete || function noop() {},
+      onExit: () => closeModalSafely()
+    });
+  }
+
+  function renderArcadePicker() {
+    const host = document.getElementById('mfgArcadeContainer');
+    if (!host || !window.MindForgeGames) return;
+    const U = window.MindForgeGames.utils;
+
+    destroyArcade();
+    U.clearNode(host);
+
+    const footerReturn = document.getElementById('btnFocusGameReturn');
+    if (footerReturn) footerReturn.style.display = '';
+
+    const titleEl = document.getElementById('focusGameModalTitle');
+    const instEl = document.getElementById('focusGameInstructions');
+    if (titleEl) titleEl.textContent = 'MindForge Arcade — 10 Preloaded Games';
+    if (instEl) instEl.textContent = `Pick any game for "${state.topicTitle}". Gemini fills the topic data; games run locally.`;
+
+    const grid = U.el('div', { className: 'mfg-picker-grid' });
+    const games = window.MindForgeGames.list();
+
+    games.forEach((meta) => {
+      const card = U.el('button', {
+        type: 'button',
+        className: 'mfg-picker-card',
+        'aria-label': `${meta.title}: ${meta.tagline}`
+      }, [
+        U.el('div', { className: 'mfg-picker-head' }, [
+          U.el('span', { text: meta.icon, 'aria-hidden': 'true' }),
+          U.el('span', { text: meta.title })
+        ]),
+        U.el('span', { className: 'mfg-picker-tagline', text: meta.tagline })
+      ]);
+      card.addEventListener('click', () => launchArcadeGame(meta.id, false));
+      grid.appendChild(card);
+    });
+
+    const wrap = U.el('div', { className: 'mfg-root mfg-picker-wrap' }, [grid]);
+    host.appendChild(wrap);
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /* Classic Check (3 Calm Text Templates)                                    */
+  /* ------------------------------------------------------------------------ */
 
   function syncTemplateButtons() {
     const btns = document.querySelectorAll('.focus-tpl-btn');
@@ -118,7 +286,7 @@
       btn.addEventListener('click', () => {
         if (state.answered) return;
         state.answered = ch.id;
-        renderCurrent();
+        renderCurrentClassic();
       });
       choicesWrap.appendChild(btn);
     });
@@ -139,7 +307,7 @@
         hBtn.textContent = 'Show a gentle hint';
         hBtn.addEventListener('click', () => {
           state.showHint = true;
-          renderCurrent();
+          renderCurrentClassic();
         });
         hw.appendChild(hBtn);
       }
@@ -177,13 +345,10 @@
 
     const grid = document.createElement('div');
     grid.className = 'focus-match-grid';
-
     const leftCol = document.createElement('div');
     leftCol.className = 'focus-match-col';
     const rightCol = document.createElement('div');
     rightCol.className = 'focus-match-col';
-
-    // Deterministic rotated order for right column so pairs aren't trivially row-aligned
     const rightOrder = items.slice(1).concat(items.slice(0, 1));
 
     items.forEach((item) => {
@@ -198,7 +363,7 @@
       btn.addEventListener('click', () => {
         state.selectedTermId = item.id;
         state.lastMatchFeedback = `Selected "${item.term}". Now tap its matching idea on the right.`;
-        renderCurrent();
+        renderCurrentClassic();
       });
       leftCol.appendChild(btn);
     });
@@ -214,7 +379,7 @@
       btn.addEventListener('click', () => {
         if (!state.selectedTermId) {
           state.lastMatchFeedback = 'First select a term on the left.';
-          renderCurrent();
+          renderCurrentClassic();
           return;
         }
         if (state.selectedTermId === item.id) {
@@ -224,7 +389,7 @@
         } else {
           state.lastMatchFeedback = 'Not that pair yet — try another idea on the right.';
         }
-        renderCurrent();
+        renderCurrentClassic();
       });
       rightCol.appendChild(btn);
     });
@@ -250,13 +415,9 @@
     if (progEl) progEl.textContent = `Sentence ${state.index + 1} of ${items.length}`;
     bodyEl.textContent = '';
 
-    const displaySentence = state.answered
-      ? item.sentence.replace('___', `[ ${state.answered} ]`)
-      : item.sentence;
-
     const p = document.createElement('p');
     p.className = 'focus-game-prompt';
-    p.textContent = displaySentence;
+    p.textContent = state.answered ? item.sentence.replace('___', `[ ${state.answered} ]`) : item.sentence;
     bodyEl.appendChild(p);
 
     const bank = document.createElement('div');
@@ -277,7 +438,7 @@
       btn.addEventListener('click', () => {
         if (state.answered) return;
         state.answered = word;
-        renderCurrent();
+        renderCurrentClassic();
       });
       bank.appendChild(btn);
     });
@@ -302,8 +463,11 @@
     }
   }
 
-  function renderCurrent() {
+  function renderCurrentClassic() {
     if (!state.payload) return;
+    const footerReturn = document.getElementById('btnFocusGameReturn');
+    if (footerReturn) footerReturn.style.display = '';
+
     const titleEl = document.getElementById('focusGameModalTitle');
     const instEl = document.getElementById('focusGameInstructions');
     const progEl = document.getElementById('focusGameProgress');
@@ -315,13 +479,9 @@
     if (!bodyEl) return;
 
     syncTemplateButtons();
-    if (state.templateId === 'concept-match') {
-      renderConceptMatch(bodyEl, progEl, nextBtn);
-    } else if (state.templateId === 'fill-blanks') {
-      renderFillBlanks(bodyEl, progEl, nextBtn);
-    } else {
-      renderMultipleChoice(bodyEl, progEl, nextBtn);
-    }
+    if (state.templateId === 'concept-match') renderConceptMatch(bodyEl, progEl, nextBtn);
+    else if (state.templateId === 'fill-blanks') renderFillBlanks(bodyEl, progEl, nextBtn);
+    else renderMultipleChoice(bodyEl, progEl, nextBtn);
   }
 
   async function loadTemplate(templateId, forceRegenerate) {
@@ -339,41 +499,79 @@
     const result = await window.FocusGameService.getGameContent({
       topicTitle: state.topicTitle,
       templateId: state.templateId,
-      difficulty: 'easy',
-      language: 'en',
+      difficulty: state.difficulty,
+      language: state.language,
       forceRegenerate: Boolean(forceRegenerate)
     });
     state.payload = result.payload;
     state.source = result.source;
     setStatusBadge(result.source, result.providerLabel);
-    renderCurrent();
+    renderCurrentClassic();
   }
+
+  /* ------------------------------------------------------------------------ */
+  /* Public Entrypoint                                                        */
+  /* ------------------------------------------------------------------------ */
 
   function openForTopic(topicTitle, options) {
     const opts = options || {};
     state.topicTitle = String(topicTitle || 'Active Learning').trim() || 'Active Learning';
+    state.difficulty = opts.difficulty || 'easy';
+    state.language = opts.language || 'en';
     state.onExit = typeof opts.onExit === 'function' ? opts.onExit : null;
+    state.onComplete = typeof opts.onComplete === 'function' ? opts.onComplete : null;
+    state.onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
+    state.view = (opts.view === 'classic' || !window.MindForgeGames) ? 'classic' : 'arcade';
 
     const modal = document.getElementById('focusGameModal');
     if (!modal) return;
+    syncModeButtons();
+
     if (window.UI && typeof window.UI.openModal === 'function') {
       window.UI.openModal(modal, {
         onClose: () => {
+          destroyArcade();
           const cb = state.onExit;
           state.onExit = null;
           if (cb) cb();
         }
       });
     }
-    loadTemplate(opts.templateId || 'multiple-choice', false);
+
+    if (state.view === 'arcade') {
+      const explicitGame = opts.gameId || (opts.autoLaunch ? getNextRotatingGameId() : null);
+      if (explicitGame) launchArcadeGame(explicitGame, false);
+      else renderArcadePicker();
+    } else {
+      loadTemplate(opts.templateId || 'multiple-choice', false);
+    }
   }
 
   function init() {
     if (initialized || typeof document === 'undefined') return;
     initialized = true;
 
-    const tplBtns = document.querySelectorAll('.focus-tpl-btn');
-    tplBtns.forEach((btn) => {
+    const btnArcade = document.getElementById('btnGameModeArcade');
+    const btnClassic = document.getElementById('btnGameModeClassic');
+
+    if (btnArcade) {
+      btnArcade.addEventListener('click', () => {
+        state.view = 'arcade';
+        syncModeButtons();
+        renderArcadePicker();
+      });
+    }
+
+    if (btnClassic) {
+      btnClassic.addEventListener('click', () => {
+        destroyArcade();
+        state.view = 'classic';
+        syncModeButtons();
+        loadTemplate(state.templateId, false);
+      });
+    }
+
+    document.querySelectorAll('.focus-tpl-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const tpl = btn.getAttribute('data-game-template');
         if (tpl) loadTemplate(tpl, false);
@@ -381,9 +579,7 @@
     });
 
     const btnRefresh = document.getElementById('btnFocusGameRefresh');
-    if (btnRefresh) {
-      btnRefresh.addEventListener('click', () => loadTemplate(state.templateId, true));
-    }
+    if (btnRefresh) btnRefresh.addEventListener('click', () => loadTemplate(state.templateId, true));
 
     const btnNext = document.getElementById('btnFocusGameNext');
     if (btnNext) {
@@ -391,7 +587,7 @@
         state.index += 1;
         state.answered = null;
         state.showHint = false;
-        renderCurrent();
+        renderCurrentClassic();
       });
     }
 
@@ -407,10 +603,11 @@
         if (window.FocusInterventionController) {
           const ctx = window.FocusInterventionController.captureCurrentContext();
           openForTopic(ctx.lessonTitle || 'Active Learning', {
+            autoLaunch: false,
             onExit: () => window.FocusInterventionController.restoreSavedContext()
           });
         } else {
-          openForTopic('Active Learning');
+          openForTopic('Active Learning', { autoLaunch: false });
         }
       });
     }
@@ -424,7 +621,10 @@
   window.FocusGameRunner = {
     TEMPLATE_LABELS,
     openForTopic,
+    launchArcadeGame,
+    peekNextRotatingGameId,
     loadTemplate,
+    close: closeModalSafely,
     getState: () => ({ ...state })
   };
 })(window, document);

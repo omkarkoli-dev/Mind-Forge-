@@ -1743,3 +1743,37 @@ label, .control-label { font-size: .9rem; font-weight: 500; }
     width: auto;
   }
 }
+
+/* ---------- 21. 10-Game Arcade Modal Integration ---------- */
+.modal-dialog.mfg-modal-wide {
+  width: min(980px, 100%);
+}
+.mfg-mode-switch {
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.mfg-mode-switch .btn.active {
+  background: var(--brand);
+  color: var(--brand-ink);
+  border-color: var(--brand);
+}
+.mfg-launch-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.mfg-launch-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mfg-picker-wrap {
+  max-width: 100%;
+  padding: 12px;
+}
+.mfg-game-stage {
+  width: 100%;
+}

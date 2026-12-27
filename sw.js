@@ -10,7 +10,7 @@
  * Bump VERSION whenever you change CORE_ASSETS. Old caches are deleted on activate.
  */
 
-const VERSION = 'mindforge-3.1.0';
+const VERSION = 'mindforge-3.3.0';
 const SHELL_CACHE = VERSION + '-shell';
 const RUNTIME_CACHE = VERSION + '-runtime';
 const NETWORK_TIMEOUT_MS = 4000;
@@ -21,6 +21,7 @@ const CORE_ASSETS = [
   './privacy.html',
   './manifest.json',
   './styles/mindforge.css',
+  './styles/games.css',
   './styles/fonts/OpenDyslexic-Regular.woff',
   './styles/fonts/OpenDyslexic-Bold.woff',
   './scripts/boot.js',
@@ -35,6 +36,18 @@ const CORE_ASSETS = [
   './scripts/brain-gym.js',
   './scripts/app.js',
   './scripts/focus-camera.js',
+  './scripts/game-registry.js',
+  './scripts/game-data-adapter.js',
+  './scripts/games/asteroid-blast.js',
+  './scripts/games/memory-flip.js',
+  './scripts/games/word-catcher.js',
+  './scripts/games/sequence-bridge.js',
+  './scripts/games/binary-dash.js',
+  './scripts/games/connect-nodes.js',
+  './scripts/games/concept-buckets.js',
+  './scripts/games/chunk-builder.js',
+  './scripts/games/orbit-dial.js',
+  './scripts/games/signal-decode.js',
   './scripts/focus-game-service.js',
   './scripts/focus-game-runner.js',
   './scripts/focus-intervention.js',

@@ -9,7 +9,7 @@
     content="MindForge is a free learning studio for students with dyslexia. Read with spaced, left-aligned text and read-aloud highlighting, sketch and speak your ideas, and show what you know in an oral viva.">
 
   <meta http-equiv="Content-Security-Policy"
-    content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com https://fonts.googleapis.com https://fonts.gstatic.com https://cdn.jsdelivr.net https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; media-src 'self' blob: data:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+    content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com https://fonts.googleapis.com https://fonts.gstatic.com https://cdn.jsdelivr.net https://storage.googleapis.com https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; media-src 'self' blob: data:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#E2EBF3">
@@ -26,6 +26,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&display=swap">
   <link rel="stylesheet" href="styles/mindforge.css">
+  <link rel="stylesheet" href="styles/games.css">
   <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js" integrity="sha384-WmdflGW9aGfoBdHc4rRyWzYuAjEmDwMdGdiPNacbwfGKxBW/SO6guzuQ76qjnSlr" crossorigin="anonymous"></script>
   <script src="scripts/boot.js"></script>
 </head>
@@ -1437,29 +1438,36 @@
     </div>
   </div>
 
-  <!-- Student-Controlled Quick Focus Mini-Game Modal (Phase 4 & 5) -->
+  <!-- Student-Controlled Quick Focus Mini-Game Modal (10-Game Arcade + 3 Classic Templates) -->
   <div id="focusGameModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="focusGameModalTitle" aria-hidden="true">
-    <div class="modal-dialog modal-wide">
+    <div class="modal-dialog modal-wide mfg-modal-wide">
       <div class="modal-head">
         <div>
-          <h2 id="focusGameModalTitle" class="modal-title">Quick Brain Reset</h2>
-          <p id="focusGameInstructions" class="modal-lead" style="margin:4px 0 0;">Pick the best answer. No timer, no penalty.</p>
+          <h2 id="focusGameModalTitle" class="modal-title">MindForge Arcade — 10 Preloaded Games</h2>
+          <p id="focusGameInstructions" class="modal-lead" style="margin:4px 0 0;">Pick any game. Gemini fills the topic data; games run locally.</p>
         </div>
         <button type="button" id="btnCloseFocusGameModal" class="modal-close-btn" aria-label="Close and return to learning">&times;</button>
       </div>
-      <div class="toolbar" style="justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
-        <div class="tool-group" role="group" aria-label="Mini-game template">
-          <button type="button" class="btn btn-comfort btn-sm focus-tpl-btn active" data-game-template="multiple-choice" aria-pressed="true">Multiple choice</button>
-          <button type="button" class="btn btn-comfort btn-sm focus-tpl-btn" data-game-template="concept-match" aria-pressed="false">Concept match</button>
-          <button type="button" class="btn btn-comfort btn-sm focus-tpl-btn" data-game-template="fill-blanks" aria-pressed="false">Fill in the blanks</button>
+      <div class="toolbar mfg-mode-switch" role="group" aria-label="Game suite mode">
+        <button type="button" id="btnGameModeArcade" class="btn btn-comfort btn-sm active" aria-pressed="true">Arcade (10 games)</button>
+        <button type="button" id="btnGameModeClassic" class="btn btn-comfort btn-sm" aria-pressed="false">Classic check (3 templates)</button>
+      </div>
+      <div id="mfgArcadeContainer" class="mfg-arcade-host"></div>
+      <div id="classicGameView" style="display:none;">
+        <div class="toolbar" style="justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+          <div class="tool-group" role="group" aria-label="Mini-game template">
+            <button type="button" class="btn btn-comfort btn-sm focus-tpl-btn active" data-game-template="multiple-choice" aria-pressed="true">Multiple choice</button>
+            <button type="button" class="btn btn-comfort btn-sm focus-tpl-btn" data-game-template="concept-match" aria-pressed="false">Concept match</button>
+            <button type="button" class="btn btn-comfort btn-sm focus-tpl-btn" data-game-template="fill-blanks" aria-pressed="false">Fill in the blanks</button>
+          </div>
+          <button type="button" id="btnFocusGameRefresh" class="btn btn-comfort btn-sm" title="Generate or reload fresh questions">New questions</button>
         </div>
-        <button type="button" id="btnFocusGameRefresh" class="btn btn-comfort btn-sm" title="Generate or reload fresh questions">New questions</button>
+        <div class="toolbar" style="justify-content:space-between; margin-bottom:12px;">
+          <span id="focusGameProgress" class="badge-tag">Question 1 of 2</span>
+          <span id="focusGameSourceBadge" class="text-subtle" style="font-size:.82rem;">Built-in offline reset</span>
+        </div>
+        <div id="focusGameBody" class="focus-game-body"></div>
       </div>
-      <div class="toolbar" style="justify-content:space-between; margin-bottom:12px;">
-        <span id="focusGameProgress" class="badge-tag">Question 1 of 2</span>
-        <span id="focusGameSourceBadge" class="text-subtle" style="font-size:.82rem;">Built-in offline reset</span>
-      </div>
-      <div id="focusGameBody" class="focus-game-body"></div>
       <div class="modal-actions" style="margin-top:18px;">
         <button type="button" id="btnFocusGameReturn" class="btn btn-comfort spread">Return to learning</button>
         <button type="button" id="btnFocusGameNext" class="btn btn-comfort btn-primary" style="display:none;">Next question</button>
@@ -1534,6 +1542,18 @@
   <script src="scripts/brain-gym.js"></script>
   <script src="scripts/app.js"></script>
   <script src="scripts/focus-camera.js"></script>
+  <script src="scripts/game-registry.js"></script>
+  <script src="scripts/game-data-adapter.js"></script>
+  <script src="scripts/games/asteroid-blast.js"></script>
+  <script src="scripts/games/memory-flip.js"></script>
+  <script src="scripts/games/word-catcher.js"></script>
+  <script src="scripts/games/sequence-bridge.js"></script>
+  <script src="scripts/games/binary-dash.js"></script>
+  <script src="scripts/games/connect-nodes.js"></script>
+  <script src="scripts/games/concept-buckets.js"></script>
+  <script src="scripts/games/chunk-builder.js"></script>
+  <script src="scripts/games/orbit-dial.js"></script>
+  <script src="scripts/games/signal-decode.js"></script>
   <script src="scripts/focus-game-service.js"></script>
   <script src="scripts/focus-game-runner.js"></script>
   <script src="scripts/focus-intervention.js"></script>

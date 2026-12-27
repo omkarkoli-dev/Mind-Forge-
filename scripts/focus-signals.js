@@ -117,6 +117,7 @@
       const bh = signal.faceBox.height * h;
       const r = Math.min(10, bw / 5, bh / 5);
 
+      ctx.globalAlpha = 0.45;
       ctx.beginPath();
       if (typeof ctx.roundRect === 'function') {
         ctx.roundRect(x, y, bw, bh, r);
@@ -126,7 +127,8 @@
       ctx.stroke();
 
       // Subtle corner brackets for visual clarity
-      ctx.lineWidth = 3.5;
+      ctx.globalAlpha = 0.95;
+      ctx.lineWidth = 3;
       const cl = Math.min(14, bw * 0.25, bh * 0.25);
       ctx.beginPath();
       ctx.moveTo(x, y + cl); ctx.lineTo(x, y); ctx.lineTo(x + cl, y);
@@ -141,6 +143,49 @@
       ctx.ellipse(w * 0.5, h * 0.48, w * 0.30, h * 0.38, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+    }
+
+    // Draw live face tracking dots and soft connecting mesh lines (strictly in-memory)
+    if (Array.isArray(signal.trackPoints) && signal.trackPoints.length > 0) {
+      const pts = signal.trackPoints;
+      // Connecting mesh for our 10-point face contour when present
+      if (pts.length === 10 && pts[0].kind === 'crown') {
+        const edges = [
+          [0, 4], [0, 5], [4, 9], [5, 9],
+          [1, 2], [1, 3], [2, 3], [3, 7],
+          [6, 7], [7, 8]
+        ];
+        ctx.globalAlpha = 0.42;
+        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = color;
+        ctx.beginPath();
+        edges.forEach(([a, b]) => {
+          ctx.moveTo(pts[a].x * w, pts[a].y * h);
+          ctx.lineTo(pts[b].x * w, pts[b].y * h);
+        });
+        ctx.stroke();
+      }
+
+      pts.forEach((pt) => {
+        const px = pt.x * w;
+        const py = pt.y * h;
+        const isEyeOrNose = pt.kind === 'eye' || pt.kind === 'nose' || pt.kind === 'iris';
+        ctx.globalAlpha = 0.28;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(px, py, isEyeOrNose ? 5.5 : 4.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = 0.98;
+        ctx.fillStyle = isEyeOrNose ? '#EAF5EE' : color;
+        ctx.beginPath();
+        ctx.arc(px, py, pt.kind === 'iris' ? 3.2 : (isEyeOrNose ? 2.5 : 2.1), 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+      });
     }
     ctx.restore();
   }
@@ -167,9 +212,13 @@
       }
     }
     if (detectorBadge && statusInfo && statusInfo.detectorKind) {
-      detectorBadge.textContent = statusInfo.detectorKind === 'native-face-detector'
-        ? 'Face tracking'
-        : 'Presence tracking';
+      if (statusInfo.detectorKind === 'mediapipe-face-landmarker') {
+        detectorBadge.textContent = 'ML Face Mesh';
+      } else if (statusInfo.detectorKind === 'native-face-detector') {
+        detectorBadge.textContent = 'Face tracking';
+      } else {
+        detectorBadge.textContent = 'Presence tracking';
+      }
     }
     if (btnStart) btnStart.style.display = isActive ? 'none' : '';
     if (btnStop) btnStop.style.display = isActive ? '' : 'none';
@@ -276,16 +325,25 @@
     if (snap.sustainedMs < PRE_GEN_AT_MS) return;
     const pref = snap.preferences || {};
     if (pref.intervention === 'none' || pref.intervention === 'break' || pref.intervention === 'reminder') return;
-    if (!window.FocusGameService || typeof window.FocusGameService.getGameContent !== 'function') return;
 
     preGenDoneForEpisode = true;
-    window.FocusGameService.getGameContent({
-      topicTitle: getCurrentTopicTitle(),
-      templateId: 'multiple-choice',
-      difficulty: 'easy',
-      language: 'en',
-      forceRegenerate: false
-    }).catch(() => { /* safe offline fallback */ });
+    const topic = getCurrentTopicTitle();
+    if (window.GameDataAdapter && window.FocusGameRunner && typeof window.FocusGameRunner.peekNextRotatingGameId === 'function') {
+      const nextGameId = window.FocusGameRunner.peekNextRotatingGameId();
+      if (nextGameId) {
+        window.GameDataAdapter.getPack(topic, nextGameId, 'easy', 'en').catch(() => {});
+        return;
+      }
+    }
+    if (window.FocusGameService && typeof window.FocusGameService.getGameContent === 'function') {
+      window.FocusGameService.getGameContent({
+        topicTitle: topic,
+        templateId: 'multiple-choice',
+        difficulty: 'easy',
+        language: 'en',
+        forceRegenerate: false
+      }).catch(() => {});
+    }
   }
 
   function fallbackToModeA(reasonMessage) {
@@ -393,7 +451,7 @@
       if (engine) engine.acceptIntervention('game');
       updateDistractionTimerUI(engine ? engine.getSnapshot() : null);
       window.FocusInterventionController.captureCurrentContext();
-      window.FocusInterventionController.openMiniGame();
+      window.FocusInterventionController.openMiniGame(undefined, { autoLaunch: true });
       if (window.UI && typeof window.UI.toast === 'function') {
         window.UI.toast('Welcome back — here is a quick mini-game on your topic. Close anytime to continue.', { type: 'info' });
       }
