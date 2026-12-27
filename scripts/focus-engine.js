@@ -228,17 +228,43 @@
       const p = patch && typeof patch === 'object' ? patch : {};
 
       const wasHidden = signals.pageHidden;
+      const wasFocused = signals.windowFocused;
       if (typeof p.pageHidden === 'boolean') signals.pageHidden = p.pageHidden;
       if (typeof p.windowFocused === 'boolean') {
         if (signals.windowFocused && !p.windowFocused) {
           signals.hadRecentContextShift = true;
+        } else if (!wasFocused && p.windowFocused && !signals.pageHidden) {
+          // Returning focus directly to MindForge clears stale blur shift immediately
+          signals.hadRecentContextShift = false;
+          signals.lastInteractionAt = t;
         }
         signals.windowFocused = p.windowFocused;
       }
       if (typeof p.criticalTaskActive === 'boolean') signals.criticalTaskActive = p.criticalTaskActive;
       if (typeof p.audioPlaying === 'boolean') signals.audioPlaying = p.audioPlaying;
       if (typeof p.inLearningSurface === 'boolean') signals.inLearningSurface = p.inLearningSurface;
-      if (p.visual !== undefined) signals.visual = p.visual;
+      if (p.visual !== undefined) {
+        signals.visual = p.visual;
+        // When live ML camera confirms student is actively looking at the screen and window is focused,
+        // clear stale context-shift flags & reset distraction counter immediately.
+        if (
+          prefs.mode === 'camera' &&
+          signals.windowFocused &&
+          !signals.pageHidden &&
+          signals.visual &&
+          signals.visual.available &&
+          signals.visual.likelyAway === false
+        ) {
+          signals.hadRecentContextShift = false;
+          signals.lastInteractionAt = t;
+          if (sustainedMs > 0) {
+            sustainedMs = 0;
+            if (state === STATES.POSSIBLE_DISENGAGEMENT) {
+              setState(STATES.OBSERVING, 'visual-focus-restored', t);
+            }
+          }
+        }
+      }
 
       // Transition from hidden -> visible starts a settling period and never counts hidden time
       if (wasHidden && !signals.pageHidden) {
@@ -345,28 +371,39 @@
       // 2. Reading quietly with window focused does NOT trigger at the base grace window;
       //    it requires either a context signal (window blur or tab return without re-engaging)
       //    OR optional Mode B visual disengagement signal (Phase 3), OR extended stillness (2.5x grace).
-      const hasContextSignal = !signals.windowFocused || signals.hadRecentContextShift;
+      const hasVisualFocus = Boolean(
+        prefs.mode === 'camera' &&
+        signals.visual &&
+        signals.visual.available &&
+        signals.visual.likelyAway === false
+      );
       const hasVisualDisengagement = Boolean(
         prefs.mode === 'camera' &&
         signals.visual &&
         signals.visual.available &&
         signals.visual.likelyAway === true
       );
+      const hasContextSignal = !signals.windowFocused || signals.hadRecentContextShift;
 
-      const minIdleBeforeAccumulate = 15000; // 15s minimum when only reading quietly without visual/blur signals
       const quietReadingThresholdMs = Math.round(graceMs * 2.5);
 
       let weakSignalActive = false;
-      if (hasVisualDisengagement) {
-        // Camera confirms sustained absence / looking away -> start 20s distraction timer immediately
+      if (hasVisualFocus && signals.windowFocused) {
+        // ML model actively sees student focused on screen -> never falsely count distraction
+        signals.hadRecentContextShift = false;
+        signals.lastInteractionAt = t;
+        sustainedMs = 0;
+        weakSignalActive = false;
+        if (state === STATES.POSSIBLE_DISENGAGEMENT) {
+          setState(STATES.OBSERVING, 'visual-focus-restored', t);
+        }
+      } else if (hasVisualDisengagement) {
+        weakSignalActive = true;
+      } else if (!signals.windowFocused) {
         weakSignalActive = true;
       } else if (hasContextSignal) {
-        // Window blur / switched away from app -> start distraction timer immediately
         weakSignalActive = true;
       } else if (idleMs >= quietReadingThresholdMs) {
-        // Very long stillness with no audio playing and no interaction
-        weakSignalActive = true;
-      } else if (idleMs >= minIdleBeforeAccumulate && hasContextSignal) {
         weakSignalActive = true;
       }
 
@@ -466,9 +503,10 @@
         sustainedMs,
         graceMs: getGraceMs(),
         weakSignalActive: Boolean(
-          (prefs.mode === 'camera' && signals.visual && signals.visual.available && signals.visual.likelyAway === true) ||
+          !(prefs.mode === 'camera' && signals.windowFocused && signals.visual && signals.visual.available && signals.visual.likelyAway === false) &&
+          ((prefs.mode === 'camera' && signals.visual && signals.visual.available && signals.visual.likelyAway === true) ||
           !signals.windowFocused ||
-          signals.hadRecentContextShift
+          signals.hadRecentContextShift)
         ),
         cooldownRemainingMs: cooldownUntil > t ? (cooldownUntil - t) : 0,
         suggestionsInWindow: suggestionTimestamps.length,

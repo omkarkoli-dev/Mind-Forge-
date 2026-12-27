@@ -187,6 +187,37 @@
         ctx.stroke();
       });
     }
+    // Draw detected mobile phone bounding box (mirrored cleanly with upright label)
+    if (signal.phoneBox) {
+      const pb = signal.phoneBox;
+      const px = pb.x * w;
+      const py = pb.y * h;
+      const pw = pb.width * w;
+      const ph = pb.height * h;
+      ctx.globalAlpha = 0.95;
+      ctx.strokeStyle = '#E06060';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(px, py, pw, ph);
+      ctx.setLineDash([]);
+
+      // Draw upright tag on mirrored canvas
+      const label = signal.phoneConfidence ? `Phone ${signal.phoneConfidence}%` : 'Phone';
+      ctx.save();
+      ctx.font = 'bold 11px sans-serif';
+      const tw = ctx.measureText(label).width + 8;
+      const lx = Math.max(2, Math.min(w - tw - 2, px));
+      const ly = py > 18 ? py - 18 : Math.min(h - 18, py + 4);
+      ctx.fillStyle = '#C0455A';
+      ctx.fillRect(lx, ly, tw, 16);
+      ctx.translate(lx + tw / 2, ly + 12);
+      ctx.scale(-1, 1);
+      ctx.fillStyle = '#FAF6EA';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, 0, 0);
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
@@ -212,8 +243,10 @@
       }
     }
     if (detectorBadge && statusInfo && statusInfo.detectorKind) {
-      if (statusInfo.detectorKind === 'mediapipe-face-landmarker') {
-        detectorBadge.textContent = 'ML Face Mesh';
+      if (statusInfo.detectorKind === 'mediapipe-face-and-phone') {
+        detectorBadge.textContent = 'ML Face + Sleep + Phone';
+      } else if (statusInfo.detectorKind === 'mediapipe-face-landmarker') {
+        detectorBadge.textContent = 'ML Face + Sleep';
       } else if (statusInfo.detectorKind === 'native-face-detector') {
         detectorBadge.textContent = 'Face tracking';
       } else {
@@ -291,7 +324,12 @@
         if (isCounting) {
           camTimerRow.classList.add('active');
           const secPad = String(elapsedSec).padStart(2, '0');
-          camTimerText.textContent = `Distracted: ${secPad}s / ${graceSec}s`;
+          const catPrefix = (sig && sig.category === 'phone')
+            ? 'Phone'
+            : (sig && sig.category === 'sleep')
+              ? 'Sleepy'
+              : 'Distracted';
+          camTimerText.textContent = `${catPrefix}: ${secPad}s / ${graceSec}s`;
           camTimerFill.style.width = `${pct}%`;
         } else if (snap && snap.cooldownRemainingMs > 0) {
           const cdSec = Math.ceil(snap.cooldownRemainingMs / 1000);
@@ -384,8 +422,14 @@
       onSignal: (visualSignal) => {
         lastVisualSignal = visualSignal;
         drawTrackingOverlay(visualSignal);
-        if (engine) engine.updateContext({ visual: visualSignal });
-        updateDistractionTimerUI(engine ? engine.getSnapshot() : null);
+        if (engine) {
+          engine.updateContext({ visual: visualSignal });
+          const snap = engine.getSnapshot();
+          if (snap && snap.sustainedMs === 0) preGenDoneForEpisode = false;
+          updateDistractionTimerUI(snap);
+        } else {
+          updateDistractionTimerUI(null);
+        }
       },
       onStatus: (info) => {
         updateCameraStatusUI(info);
@@ -444,6 +488,31 @@
     if (intervention === 'none') return;
 
     preGenDoneForEpisode = false;
+
+    const sigCat = lastVisualSignal && lastVisualSignal.category;
+
+    // Sleep check offers a calm 2-minute stretch/break prompt (plus option to play a game)
+    if (sigCat === 'sleep' && (intervention === 'game' || intervention === 'ask')) {
+      const prompt = document.getElementById('focusCheckinPrompt');
+      if (prompt) {
+        const titleEl = document.getElementById('focusCheckinTitle');
+        const descEl = document.getElementById('focusCheckinDesc');
+        const btnGame = document.getElementById('btnFocusSuggestGame');
+        const btnBreak = document.getElementById('btnFocusSuggestBreak');
+        const btnExplain = document.getElementById('btnFocusSuggestExplain');
+        const btnContinue = document.getElementById('btnFocusSuggestContinue');
+        if (titleEl) titleEl.textContent = 'Getting sleepy?';
+        if (descEl) descEl.textContent = 'A quick 2-minute stretch break or energizing mini-game can help reset your focus.';
+        if (btnGame) btnGame.style.display = '';
+        if (btnBreak) btnBreak.style.display = '';
+        if (btnExplain) btnExplain.style.display = 'none';
+        if (btnContinue) btnContinue.textContent = "I'm awake, continue";
+        prompt.classList.add('active');
+        prompt.setAttribute('aria-hidden', 'false');
+        promptVisible = true;
+        return;
+      }
+    }
 
     // For 'game' and default 'ask', open the pre-generated quick mini-game right at 20s!
     if ((intervention === 'game' || intervention === 'ask') && window.FocusInterventionController) {

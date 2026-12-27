@@ -1155,7 +1155,7 @@
             return;
           }
           if ((name === 'href' || name === 'xlink:href' || name === 'src' || name === 'action' || name === 'formaction') &&
-              /^(?:javascript|vbscript|data\s*:\s*text\/html)/i.test(val.replace(/[\u0000-\u0020]+/g, ''))) {
+            /^(?:javascript|vbscript|data\s*:\s*text\/html)/i.test(val.replace(/[\u0000-\u0020]+/g, ''))) {
             node.removeAttribute(attr.name);
           }
         });

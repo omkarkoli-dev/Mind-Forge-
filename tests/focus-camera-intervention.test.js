@@ -275,6 +275,94 @@ test('ML FaceLandmarker: detects missing face, head-down tilt, side turn, and be
   assert.equal(downFallback.trackPoints.length, 0);
 });
 
+test('ML Eye-Gaze blendshapes: ignores natural blinking, catches eyes looking down or aside', () => {
+  const makeNeutralLm = () => {
+    const arr = new Array(478).fill(null).map(() => ({ x: 0.5, y: 0.45, z: 0 }));
+    arr[10] = { x: 0.5, y: 0.25, z: 0 };
+    arr[152] = { x: 0.5, y: 0.72, z: 0 };
+    arr[234] = { x: 0.34, y: 0.48, z: 0 };
+    arr[454] = { x: 0.66, y: 0.48, z: 0 };
+    arr[33] = { x: 0.42, y: 0.40, z: 0 };
+    arr[263] = { x: 0.58, y: 0.40, z: 0 };
+    arr[1] = { x: 0.5, y: 0.52, z: -0.05 };
+    return arr;
+  };
+  const identityMat = [1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1];
+  const neutral = { yawDeg: 0, pitchDeg: 0, gazeDown: 0.12 };
+  const bs = (pairs) => [{ categories: Object.entries(pairs).map(([categoryName, score]) => ({ categoryName, score })) }];
+
+  // Natural blink with eyeLookDown spike -> must stay FOCUSED
+  const blinkRes = FocusCamera.evaluateMediaPipeResult(
+    [makeNeutralLm()],
+    [{ data: identityMat }],
+    neutral,
+    bs({ eyeBlinkLeft: 0.85, eyeBlinkRight: 0.80, eyeLookDownLeft: 0.75, eyeLookDownRight: 0.72 })
+  );
+  assert.equal(blinkRes.lookingAway, false);
+
+  // Eyes open looking down at phone -> distracted!
+  const eyesDownRes = FocusCamera.evaluateMediaPipeResult(
+    [makeNeutralLm()],
+    [{ data: identityMat }],
+    neutral,
+    bs({ eyeBlinkLeft: 0.05, eyeBlinkRight: 0.05, eyeLookDownLeft: 0.74, eyeLookDownRight: 0.72 })
+  );
+  assert.equal(eyesDownRes.lookingAway, true);
+  assert.equal(eyesDownRes.reason, 'Eyes looking down');
+
+  // Eyes open looking aside -> distracted!
+  const eyesSideRes = FocusCamera.evaluateMediaPipeResult(
+    [makeNeutralLm()],
+    [{ data: identityMat }],
+    neutral,
+    bs({ eyeBlinkLeft: 0.05, eyeBlinkRight: 0.05, eyeLookOutLeft: 0.72, eyeLookInRight: 0.70 })
+  );
+  assert.equal(eyesSideRes.lookingAway, true);
+  assert.equal(eyesSideRes.reason, 'Eyes looking aside');
+});
+
+test('Sleep/drowsiness & mobile phone detection helpers work conservatively', () => {
+  // 1. Brief blink (1-2 frames) must NOT trigger sleep
+  assert.equal(FocusCamera.evaluateDrowsiness({ closedStreak: 2, yawnStreak: 0, perclos: 0.1, perclosSamples: 20, eyesClosedNow: true, isHeadDown: false }).drowsy, false);
+
+  // 2. Sustained eyes closed (>= 6 frames / ~1.5s) triggers sleep check
+  const closed = FocusCamera.evaluateDrowsiness({ closedStreak: 6, yawnStreak: 0, perclos: 0.2, perclosSamples: 20, eyesClosedNow: true, isHeadDown: false });
+  assert.equal(closed.drowsy, true);
+  assert.equal(closed.kind, 'eyes-closed');
+
+  // 3. Nodding off (head down + closedStreak >= 3)
+  const nod = FocusCamera.evaluateDrowsiness({ closedStreak: 3, yawnStreak: 0, perclos: 0.15, perclosSamples: 20, eyesClosedNow: true, isHeadDown: true });
+  assert.equal(nod.drowsy, true);
+  assert.equal(nod.kind, 'nod');
+
+  // 4. Yawning (>= 4 frames / ~1.0s)
+  const yawn = FocusCamera.evaluateDrowsiness({ closedStreak: 0, yawnStreak: 4, perclos: 0.05, perclosSamples: 20, eyesClosedNow: false, isHeadDown: false });
+  assert.equal(yawn.drowsy, true);
+  assert.equal(yawn.kind, 'yawn');
+
+  // 5. PERCLOS >= 35% with enough samples
+  const perclos = FocusCamera.evaluateDrowsiness({ closedStreak: 1, yawnStreak: 0, perclos: 0.40, perclosSamples: 24, eyesClosedNow: true, isHeadDown: false });
+  assert.equal(perclos.drowsy, true);
+  assert.equal(perclos.kind, 'perclos');
+
+  // 6. Phone detector filters to 'cell phone' >= 0.40 and normalizes bounding box
+  const phoneNone = FocusCamera.evaluatePhoneDetections([
+    { categories: [{ categoryName: 'book', score: 0.92 }], boundingBox: { originX: 10, originY: 10, width: 60, height: 80 } },
+    { categories: [{ categoryName: 'cell phone', score: 0.25 }], boundingBox: { originX: 10, originY: 10, width: 40, height: 70 } }
+  ], 320, 240);
+  assert.equal(phoneNone.phoneDetected, false);
+
+  const phoneHit = FocusCamera.evaluatePhoneDetections([
+    { categories: [{ categoryName: 'cell phone', score: 0.82 }], boundingBox: { originX: 80, originY: 120, width: 64, height: 96 } }
+  ], 320, 240);
+  assert.equal(phoneHit.phoneDetected, true);
+  assert.equal(phoneHit.confidence, 82);
+  assert.equal(phoneHit.box.x, 0.25);
+  assert.equal(phoneHit.box.y, 0.5);
+  assert.equal(phoneHit.box.width, 0.2);
+  assert.equal(phoneHit.box.height, 0.4);
+});
+
 test('Phase 3+: default distraction timer is 20s and starts immediately on visual absence or blur', () => {
   assert.equal(FocusEngine.DEFAULT_FOCUS_PREFERENCES.graceSeconds, 20);
   const suggestions = [];

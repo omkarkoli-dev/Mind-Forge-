@@ -300,3 +300,35 @@ test('Phase 2: "Don\'t interrupt me" mutes suggestions for the rest of the sessi
   assert.equal(suggested, 0);
   assert.equal(engine.getSnapshot(t).state, FocusEngine.STATES.DISABLED);
 });
+
+test('Mode B regression: returning to focused window with ML face tracked resets timer and clears stale context shift', () => {
+  let suggested = 0;
+  const engine = FocusEngine.createEngine({ mode: 'camera', graceSeconds: 15 }, {
+    onSuggestionReady: () => { suggested++; }
+  });
+  let t = 100000;
+  engine.startSession(t);
+
+  // Brief window blur (e.g., Chrome camera permission popup / tab switch) sets hadRecentContextShift and starts timer
+  engine.updateContext({ windowFocused: false, visual: { available: true, likelyAway: true } }, t);
+  t += 5000;
+  let snap = engine.tick(t);
+  assert.equal(snap.sustainedMs, 5000);
+  assert.equal(snap.state, FocusEngine.STATES.POSSIBLE_DISENGAGEMENT);
+
+  // Student clicks back into MindForge and looks straight at the ML Face Mesh camera
+  engine.updateContext({ windowFocused: true, visual: { available: true, likelyAway: false } }, t + 1000);
+  snap = engine.getSnapshot(t + 1000);
+  assert.equal(snap.sustainedMs, 0);
+  assert.equal(snap.state, FocusEngine.STATES.OBSERVING);
+  assert.equal(snap.weakSignalActive, false);
+
+  // Even reading quietly for 2 full minutes with ML face tracked NEVER triggers distraction
+  for (let i = 0; i < 120; i++) {
+    t += 1000;
+    snap = engine.tick(t);
+  }
+  assert.equal(suggested, 0);
+  assert.equal(snap.sustainedMs, 0);
+  assert.equal(snap.state, FocusEngine.STATES.OBSERVING);
+});

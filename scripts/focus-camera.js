@@ -33,17 +33,38 @@
   'use strict';
 
   const SAMPLE_INTERVAL_MS = 250;        // 4 fps responsive ML tracking dots & immediate pose response
-  const CONSECUTIVE_AWAY_THRESHOLD = 4;  // 4 x 250ms = ~1s debounce before starting the distraction timer
+  const CONSECUTIVE_AWAY_THRESHOLD = 4;  // ~1s debounce before starting the distraction timer
+  const CONSECUTIVE_FOCUSED_THRESHOLD = 2; // ~0.5s crisp recovery back to Focused
+  const CALIBRATION_FRAMES = 6;          // ~1.5s multi-frame neutral posture average
   const CANVAS_W = 64;
   const CANVAS_H = 48;
 
   const MEDIAPIPE_BUNDLE_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
   const MEDIAPIPE_WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
   const MEDIAPIPE_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+  const MEDIAPIPE_OBJECT_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite';
 
-  // Head-pose deviation thresholds (degrees from student's calibrated neutral reading pose)
+  // Head-pose & eye-gaze deviation thresholds (relative to calibrated neutral laptop posture)
   const MAX_YAW_DEG = 24;
   const MAX_PITCH_DEG = 20;
+  const MAX_GAZE_DOWN_DELTA = 0.42;
+  const MAX_GAZE_SIDE = 0.58;
+  const BLINK_IGNORE_THRESHOLD = 0.55;
+
+  // Sleep / drowsiness thresholds (tuned to ignore normal 150-350ms blinks)
+  const EAR_CLOSED_THRESHOLD = 0.21;
+  const MAR_YAWN_THRESHOLD = 0.55;
+  const JAW_OPEN_YAWN_THRESHOLD = 0.58;
+  const EYES_CLOSED_FRAMES = 6;          // 6 x 250ms = 1.5s sustained eye closure
+  const YAWN_FRAMES = 4;                 // 4 x 250ms = 1.0s sustained yawn
+  const PERCLOS_WINDOW_FRAMES = 80;      // Rolling 20s window (80 x 250ms)
+  const PERCLOS_SLEEPY_THRESHOLD = 0.35; // Eyes closed >= 35% of the last 20s
+  const PERCLOS_MIN_SAMPLES = 16;        // Wait at least 4s before evaluating PERCLOS
+
+  // Mobile / phone distraction thresholds
+  const PHONE_SCORE_THRESHOLD = 0.40;
+  const PHONE_CHECK_EVERY = 4;           // Check every 4th face frame (~1s) to stay battery-friendly
+  const PHONE_CONSECUTIVE_AWAY = 2;      // 2 checks (~2s) of visible phone -> distracted
 
   // Compact subset of MediaPipe's 478 landmarks for crisp, low-clutter face tracking dots
   const MESH_KEY_INDICES = Object.freeze([
@@ -118,14 +139,151 @@
   }
 
   /**
-   * Pure helper: evaluate a MediaPipe FaceLandmarker result into a conservative focus signal.
+   * Pure helper: extract true eye-gaze metrics from MediaPipe FaceLandmarker blendshapes.
+   * Ignores eye-down spikes during natural blinking.
    */
-  function evaluateMediaPipeResult(landmarksList, matrixList, neutralPose) {
+  function extractEyeGazeMetrics(blendshapesList) {
+    const categories = Array.isArray(blendshapesList) && blendshapesList[0] && Array.isArray(blendshapesList[0].categories)
+      ? blendshapesList[0].categories
+      : null;
+    if (!categories) return null;
+
+    const map = {};
+    for (let i = 0; i < categories.length; i++) {
+      const c = categories[i];
+      if (c && c.categoryName && Number.isFinite(c.score)) {
+        map[c.categoryName] = c.score;
+      }
+    }
+
+    const blink = ((map.eyeBlinkLeft || 0) + (map.eyeBlinkRight || 0)) / 2;
+    const jawOpen = map.jawOpen || 0;
+    const gazeDown = ((map.eyeLookDownLeft || 0) + (map.eyeLookDownRight || 0)) / 2;
+    const gazeUp = ((map.eyeLookUpLeft || 0) + (map.eyeLookUpRight || 0)) / 2;
+    const gazeRight = ((map.eyeLookOutRight || 0) + (map.eyeLookInLeft || 0)) / 2;
+    const gazeLeft = ((map.eyeLookOutLeft || 0) + (map.eyeLookInRight || 0)) / 2;
+    const gazeSide = Math.max(gazeLeft, gazeRight);
+
+    return {
+      blink: Number(blink.toFixed(3)),
+      jawOpen: Number(jawOpen.toFixed(3)),
+      gazeDown: Number(gazeDown.toFixed(3)),
+      gazeUp: Number(gazeUp.toFixed(3)),
+      gazeSide: Number(gazeSide.toFixed(3)),
+      isBlinking: blink >= BLINK_IGNORE_THRESHOLD
+    };
+  }
+
+  /**
+   * Pure helper: Eye Aspect Ratio (EAR) from MediaPipe 478 landmarks (geometric fallback for sleep check).
+   */
+  function computeEyeAspectRatio(lm) {
+    if (!Array.isArray(lm) || lm.length < 388) return null;
+    const dist = (a, b) => (a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0);
+    const earOne = (p1, p2, p3, p4, p5, p6) => {
+      const horiz = dist(lm[p1], lm[p4]);
+      if (horiz < 0.005) return null;
+      return (dist(lm[p2], lm[p6]) + dist(lm[p3], lm[p5])) / (2 * horiz);
+    };
+    const left = earOne(33, 160, 158, 133, 153, 144);
+    const right = earOne(263, 387, 385, 362, 380, 373);
+    if (left === null && right === null) return null;
+    const val = (left !== null && right !== null) ? (left + right) / 2 : (left !== null ? left : right);
+    return Number(val.toFixed(3));
+  }
+
+  /**
+   * Pure helper: Mouth Aspect Ratio (MAR) for yawn detection.
+   */
+  function computeMouthAspectRatio(lm) {
+    if (!Array.isArray(lm) || lm.length < 292) return null;
+    const top = lm[13], bot = lm[14], left = lm[61], right = lm[291];
+    if (!top || !bot || !left || !right) return null;
+    const w = Math.hypot(right.x - left.x, right.y - left.y);
+    if (w < 0.01) return null;
+    return Number((Math.hypot(bot.x - top.x, bot.y - top.y) / w).toFixed(3));
+  }
+
+  /**
+   * Pure helper: classify sleep/drowsiness conservatively (ignores normal blinks).
+   */
+  function evaluateDrowsiness(input) {
+    const d = input || {};
+    const closedStreak = Number(d.closedStreak) || 0;
+    const yawnStreak = Number(d.yawnStreak) || 0;
+    const perclos = Number(d.perclos) || 0;
+    const perclosSamples = Number(d.perclosSamples) || 0;
+    const isHeadDown = Boolean(d.isHeadDown);
+    const eyesClosedNow = Boolean(d.eyesClosedNow);
+
+    if (isHeadDown && closedStreak >= 3) {
+      return { drowsy: true, reason: 'Nodding off — quick break?', kind: 'nod' };
+    }
+    if (closedStreak >= EYES_CLOSED_FRAMES) {
+      return { drowsy: true, reason: 'Eyes closed — sleepy?', kind: 'eyes-closed' };
+    }
+    if (yawnStreak >= YAWN_FRAMES) {
+      return { drowsy: true, reason: 'Yawning — stretch break?', kind: 'yawn' };
+    }
+    if (perclosSamples >= PERCLOS_MIN_SAMPLES && perclos >= PERCLOS_SLEEPY_THRESHOLD && eyesClosedNow) {
+      return { drowsy: true, reason: 'Feeling sleepy — break?', kind: 'perclos' };
+    }
+    if (perclosSamples >= PERCLOS_MIN_SAMPLES && perclos >= PERCLOS_SLEEPY_THRESHOLD + 0.07) {
+      return { drowsy: true, reason: 'Feeling sleepy — break?', kind: 'perclos' };
+    }
+    return { drowsy: false, reason: '', kind: 'alert' };
+  }
+
+  /**
+   * Pure helper: parse MediaPipe ObjectDetector output for 'cell phone' boxes (normalized 0..1).
+   */
+  function evaluatePhoneDetections(detections, videoW, videoH) {
+    if (!Array.isArray(detections) || !videoW || !videoH) {
+      return { phoneDetected: false, confidence: 0, box: null };
+    }
+    let best = null;
+    for (let i = 0; i < detections.length; i++) {
+      const det = detections[i];
+      if (!det || !Array.isArray(det.categories) || !det.boundingBox) continue;
+      for (let j = 0; j < det.categories.length; j++) {
+        const cat = det.categories[j];
+        const name = String((cat && cat.categoryName) || '').toLowerCase();
+        const score = Number(cat && cat.score) || 0;
+        if ((name === 'cell phone' || name === 'mobile phone' || name === 'phone') && score >= PHONE_SCORE_THRESHOLD) {
+          if (!best || score > best.score) {
+            const bb = det.boundingBox;
+            best = {
+              score,
+              box: {
+                x: Math.max(0, Math.min(1, (bb.originX || 0) / videoW)),
+                y: Math.max(0, Math.min(1, (bb.originY || 0) / videoH)),
+                width: Math.max(0, Math.min(1, (bb.width || 0) / videoW)),
+                height: Math.max(0, Math.min(1, (bb.height || 0) / videoH))
+              }
+            };
+          }
+        }
+      }
+    }
+    if (!best) return { phoneDetected: false, confidence: 0, box: null };
+    return {
+      phoneDetected: true,
+      confidence: Math.round(best.score * 100),
+      box: best.box
+    };
+  }
+
+  /**
+   * Pure helper: evaluate a MediaPipe FaceLandmarker result into a conservative focus signal
+   * fusing face presence, 3D head pose, and eye-gaze blendshapes.
+   */
+  function evaluateMediaPipeResult(landmarksList, matrixList, neutralPose, blendshapesList) {
     if (!Array.isArray(landmarksList) || landmarksList.length === 0 || !Array.isArray(landmarksList[0])) {
       return {
         faceDetected: false,
         lookingAway: true,
         pose: null,
+        gaze: null,
         faceBox: null,
         trackPoints: [],
         reason: 'No face visible'
@@ -163,65 +321,122 @@
       }
     }
 
-    // Prefer 3D transformation matrix, fall back to landmark geometry
     const rawMat = Array.isArray(matrixList) && matrixList[0] && matrixList[0].data
       ? matrixList[0].data
       : null;
     const pose = extractHeadPoseFromMatrix(rawMat) || estimateHeadPoseFromLandmarks(lm);
-
-    if (!pose) {
-      return {
-        faceDetected: true,
-        lookingAway: false,
-        pose: null,
-        faceBox,
-        trackPoints,
-        reason: `ML Face tracked (${trackPoints.length} dots)`
-      };
-    }
+    const gaze = extractEyeGazeMetrics(blendshapesList);
+    const ear = computeEyeAspectRatio(lm);
+    const mar = computeMouthAspectRatio(lm);
+    const eyesClosedNow = Boolean(
+      (gaze && gaze.blink >= BLINK_IGNORE_THRESHOLD) ||
+      (ear !== null && ear < EAR_CLOSED_THRESHOLD)
+    );
+    const yawningNow = Boolean(
+      (gaze && gaze.jawOpen >= JAW_OPEN_YAWN_THRESHOLD) ||
+      (mar !== null && mar >= MAR_YAWN_THRESHOLD)
+    );
 
     const nYaw = (neutralPose && Number.isFinite(neutralPose.yawDeg)) ? neutralPose.yawDeg : 0;
     const nPitch = (neutralPose && Number.isFinite(neutralPose.pitchDeg)) ? neutralPose.pitchDeg : 0;
-    const dYaw = pose.yawDeg - nYaw;
-    const dPitch = pose.pitchDeg - nPitch;
+    const nGazeDown = (neutralPose && Number.isFinite(neutralPose.gazeDown)) ? neutralPose.gazeDown : 0.15;
 
-    const offFrame = (faceBox.x + faceBox.width / 2) < 0.12 ||
-      (faceBox.x + faceBox.width / 2) > 0.88 ||
-      (faceBox.y + faceBox.height / 2) < 0.10 ||
-      (faceBox.y + faceBox.height / 2) > 0.90;
+    const offFrame = (faceBox.x + faceBox.width / 2) < 0.10 ||
+      (faceBox.x + faceBox.width / 2) > 0.90 ||
+      (faceBox.y + faceBox.height / 2) < 0.08 ||
+      (faceBox.y + faceBox.height / 2) > 0.92;
 
     if (offFrame) {
-      return { faceDetected: true, lookingAway: true, pose, faceBox, trackPoints, reason: 'Head off-center' };
+      return { faceDetected: true, lookingAway: true, pose, gaze, ear, mar, eyesClosedNow, yawningNow, faceBox, trackPoints, reason: 'Head off-center', category: 'gaze' };
     }
-    if (Math.abs(dYaw) > MAX_YAW_DEG) {
-      const dir = dYaw > 0 ? 'side' : 'side';
-      return {
-        faceDetected: true,
-        lookingAway: true,
-        pose,
-        faceBox,
-        trackPoints,
-        reason: `Looking ${dir} (${Math.abs(dYaw)}°)`
-      };
+
+    if (pose) {
+      const dYaw = pose.yawDeg - nYaw;
+      const dPitch = pose.pitchDeg - nPitch;
+      if (Math.abs(dYaw) > MAX_YAW_DEG) {
+        return {
+          faceDetected: true,
+          lookingAway: true,
+          pose,
+          gaze,
+          ear,
+          mar,
+          eyesClosedNow,
+          yawningNow,
+          faceBox,
+          trackPoints,
+          reason: `Looking side (${Math.abs(Math.round(dYaw))}°)`,
+          category: 'gaze'
+        };
+      }
+      if (Math.abs(dPitch) > MAX_PITCH_DEG) {
+        return {
+          faceDetected: true,
+          lookingAway: true,
+          pose,
+          gaze,
+          ear,
+          mar,
+          eyesClosedNow,
+          yawningNow,
+          faceBox,
+          trackPoints,
+          reason: `Head tilted away (${Math.abs(Math.round(dPitch))}°)`,
+          category: 'gaze'
+        };
+      }
     }
-    if (Math.abs(dPitch) > MAX_PITCH_DEG) {
-      return {
-        faceDetected: true,
-        lookingAway: true,
-        pose,
-        faceBox,
-        trackPoints,
-        reason: `Head tilted away (${Math.abs(dPitch)}°)`
-      };
+
+    // True eye-gaze check (only when eyes are open — ignores natural blinks)
+    if (gaze && !gaze.isBlinking) {
+      const dGazeDown = gaze.gazeDown - nGazeDown;
+      if (dGazeDown > MAX_GAZE_DOWN_DELTA) {
+        return {
+          faceDetected: true,
+          lookingAway: true,
+          pose,
+          gaze,
+          ear,
+          mar,
+          eyesClosedNow,
+          yawningNow,
+          faceBox,
+          trackPoints,
+          reason: 'Eyes looking down',
+          category: 'gaze'
+        };
+      }
+      if (gaze.gazeSide > MAX_GAZE_SIDE) {
+        return {
+          faceDetected: true,
+          lookingAway: true,
+          pose,
+          gaze,
+          ear,
+          mar,
+          eyesClosedNow,
+          yawningNow,
+          faceBox,
+          trackPoints,
+          reason: 'Eyes looking aside',
+          category: 'gaze'
+        };
+      }
     }
 
     return {
       faceDetected: true,
       lookingAway: false,
       pose,
+      gaze,
+      ear,
+      mar,
+      eyesClosedNow,
+      yawningNow,
       faceBox,
       trackPoints,
-      reason: `Face tracked (${trackPoints.length} dots)`
+      reason: `Focused · ${trackPoints.length} dots`,
+      category: 'focused'
     };
   }
 
@@ -474,28 +689,50 @@
       throw new Error('MediaPipe exports unavailable');
     }
     const vision = await mod.FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_URL);
+    let faceLandmarker;
     try {
-      return await mod.FaceLandmarker.createFromOptions(vision, {
+      faceLandmarker = await mod.FaceLandmarker.createFromOptions(vision, {
         baseOptions: { modelAssetPath: MEDIAPIPE_MODEL_URL, delegate: 'GPU' },
         runningMode: 'VIDEO',
         numFaces: 1,
         minFaceDetectionConfidence: 0.5,
         minFacePresenceConfidence: 0.5,
         minTrackingConfidence: 0.5,
-        outputFaceBlendshapes: false,
+        outputFaceBlendshapes: true,
         outputFacialTransformationMatrixes: true
       });
     } catch (gpuErr) {
-      // Fallback to CPU WASM delegate if WebGL delegate isn't available
-      return await mod.FaceLandmarker.createFromOptions(vision, {
+      faceLandmarker = await mod.FaceLandmarker.createFromOptions(vision, {
         baseOptions: { modelAssetPath: MEDIAPIPE_MODEL_URL, delegate: 'CPU' },
         runningMode: 'VIDEO',
         numFaces: 1,
         minFaceDetectionConfidence: 0.5,
         minFacePresenceConfidence: 0.5,
         minTrackingConfidence: 0.5,
-        outputFaceBlendshapes: false,
+        outputFaceBlendshapes: true,
         outputFacialTransformationMatrixes: true
+      });
+    }
+    return { mod, vision, faceLandmarker };
+  }
+
+  async function loadMediaPipeObjectDetector(bundle) {
+    if (!bundle || !bundle.mod || !bundle.mod.ObjectDetector || !bundle.vision) return null;
+    try {
+      return await bundle.mod.ObjectDetector.createFromOptions(bundle.vision, {
+        baseOptions: { modelAssetPath: MEDIAPIPE_OBJECT_MODEL_URL, delegate: 'GPU' },
+        runningMode: 'VIDEO',
+        categoryAllowlist: ['cell phone'],
+        scoreThreshold: PHONE_SCORE_THRESHOLD,
+        maxResults: 2
+      });
+    } catch (gpuErr) {
+      return await bundle.mod.ObjectDetector.createFromOptions(bundle.vision, {
+        baseOptions: { modelAssetPath: MEDIAPIPE_OBJECT_MODEL_URL, delegate: 'CPU' },
+        runningMode: 'VIDEO',
+        categoryAllowlist: ['cell phone'],
+        scoreThreshold: PHONE_SCORE_THRESHOLD,
+        maxResults: 2
       });
     }
   }
@@ -516,12 +753,25 @@
     let canvasEl = null;
     let ctx2d = null;
     let mpLandmarker = null;
+    let mpObjectDetector = null;
     let faceDetector = null;
     let detectorKind = 'smart-presence';
     let sampleTimer = null;
     let consecutiveAway = 0;
+    let consecutiveFocused = 0;
+    let isCurrentlyAway = false;
+    let closedStreak = 0;
+    let yawnStreak = 0;
+    let eyeClosedHistory = [];
+    let frameCounter = 0;
+    let phoneStreak = 0;
+    let lastPhone = { phoneDetected: false, confidence: 0, box: null };
+    let smoothedPoints = null;
+    let smoothedPose = null;
+    let calibSamples = [];
     let lastVideoTime = -1;
     let lastPose = null;
+    let lastGaze = null;
     let neutralPose = null;
     let prevLuma = null;
     let baselineLuma = null;
@@ -567,7 +817,12 @@
       baselineLuma = null;
       warmupFrames = 0;
       consecutiveAway = 0;
-      neutralPose = lastPose ? { yawDeg: lastPose.yawDeg, pitchDeg: lastPose.pitchDeg } : null;
+      consecutiveFocused = 0;
+      isCurrentlyAway = false;
+      calibSamples = [];
+      neutralPose = lastPose
+        ? { yawDeg: lastPose.yawDeg, pitchDeg: lastPose.pitchDeg, gazeDown: (lastGaze && !lastGaze.isBlinking) ? lastGaze.gazeDown : 0.15 }
+        : null;
     }
 
     function cleanupResources(reason) {
@@ -597,17 +852,33 @@
       if (mpLandmarker && typeof mpLandmarker.close === 'function') {
         try { mpLandmarker.close(); } catch (e) { /* ignore */ }
       }
+      if (mpObjectDetector && typeof mpObjectDetector.close === 'function') {
+        try { mpObjectDetector.close(); } catch (e) { /* ignore */ }
+      }
       mpLandmarker = null;
+      mpObjectDetector = null;
       canvasEl = null;
       ctx2d = null;
       faceDetector = null;
       lastVideoTime = -1;
       lastPose = null;
+      lastGaze = null;
       neutralPose = null;
+      smoothedPoints = null;
+      smoothedPose = null;
+      calibSamples = [];
+      closedStreak = 0;
+      yawnStreak = 0;
+      eyeClosedHistory = [];
+      frameCounter = 0;
+      phoneStreak = 0;
+      lastPhone = { phoneDetected: false, confidence: 0, box: null };
       prevLuma = null;
       baselineLuma = null;
       warmupFrames = 0;
       consecutiveAway = 0;
+      consecutiveFocused = 0;
+      isCurrentlyAway = false;
       active = false;
       emitSignal(null);
       emitStatus('stopped', reason || 'user-stopped');
@@ -625,7 +896,7 @@
       }
 
       try {
-        // Tier 1: Real on-device ML MediaPipe FaceLandmarker (478 landmarks + 3D head pose)
+        // Tier 1: Real on-device ML MediaPipe FaceLandmarker (478 landmarks + 3D head pose + eye-gaze blendshapes)
         if (mpLandmarker && typeof mpLandmarker.detectForVideo === 'function') {
           const curTime = videoEl.currentTime;
           if (curTime === lastVideoTime && curTime > 0) return;
@@ -639,36 +910,184 @@
           const evaluated = evaluateMediaPipeResult(
             res && res.faceLandmarks,
             res && res.facialTransformationMatrixes,
-            neutralPose
+            neutralPose,
+            res && res.faceBlendshapes
           );
-          if (evaluated.pose) lastPose = evaluated.pose;
+          if (evaluated.gaze) lastGaze = evaluated.gaze;
 
-          // Capture the student's neutral comfortable reading angle on first valid frame
-          if (evaluated.faceDetected && !evaluated.lookingAway && !neutralPose && evaluated.pose) {
-            neutralPose = { yawDeg: evaluated.pose.yawDeg, pitchDeg: evaluated.pose.pitchDeg };
+          // Rolling sleep / drowsiness tracking (ignores normal blinks)
+          if (evaluated.faceDetected) {
+            if (evaluated.eyesClosedNow) closedStreak++; else closedStreak = 0;
+            if (evaluated.yawningNow) yawnStreak++; else yawnStreak = 0;
+            eyeClosedHistory.push(evaluated.eyesClosedNow ? 1 : 0);
+            if (eyeClosedHistory.length > PERCLOS_WINDOW_FRAMES) eyeClosedHistory.shift();
+          } else {
+            closedStreak = 0;
+            yawnStreak = 0;
+          }
+          const perclosSamples = eyeClosedHistory.length;
+          const perclos = perclosSamples
+            ? eyeClosedHistory.reduce((s, v) => s + v, 0) / perclosSamples
+            : 0;
+
+          // Run on-device mobile phone detector every ~1s (every 4th face frame)
+          frameCounter++;
+          if (mpObjectDetector && typeof mpObjectDetector.detectForVideo === 'function' && (frameCounter % PHONE_CHECK_EVERY === 1)) {
+            try {
+              const objRes = mpObjectDetector.detectForVideo(videoEl, nowMs);
+              if (active) {
+                lastPhone = evaluatePhoneDetections(
+                  objRes && objRes.detections,
+                  videoEl.videoWidth || 1,
+                  videoEl.videoHeight || 1
+                );
+                if (lastPhone.phoneDetected) phoneStreak++; else phoneStreak = 0;
+              }
+            } catch (e) {
+              // Keep face/sleep tracking running on transient detector error
+            }
           }
 
-          if (evaluated.lookingAway) {
+          // EMA smooth head pose to ignore micro-nod jitter
+          if (evaluated.pose) {
+            if (!smoothedPose) {
+              smoothedPose = { ...evaluated.pose };
+            } else {
+              smoothedPose = {
+                yawDeg: smoothedPose.yawDeg + (evaluated.pose.yawDeg - smoothedPose.yawDeg) * 0.45,
+                pitchDeg: smoothedPose.pitchDeg + (evaluated.pose.pitchDeg - smoothedPose.pitchDeg) * 0.45,
+                rollDeg: smoothedPose.rollDeg + (evaluated.pose.rollDeg - smoothedPose.rollDeg) * 0.45
+              };
+            }
+            lastPose = smoothedPose;
+          }
+
+          // EMA smooth the 27 live tracking dots for silky rendering
+          let outPoints = evaluated.trackPoints;
+          if (outPoints && outPoints.length > 0) {
+            if (!smoothedPoints || smoothedPoints.length !== outPoints.length) {
+              smoothedPoints = outPoints.map((pt) => ({ ...pt }));
+            } else {
+              smoothedPoints = outPoints.map((pt, idx) => ({
+                x: smoothedPoints[idx].x + (pt.x - smoothedPoints[idx].x) * 0.55,
+                y: smoothedPoints[idx].y + (pt.y - smoothedPoints[idx].y) * 0.55,
+                kind: pt.kind
+              }));
+            }
+            outPoints = smoothedPoints;
+          } else {
+            smoothedPoints = null;
+          }
+
+          // Multi-frame neutral posture calibration (averages first 6 comfortable reading frames)
+          if (evaluated.faceDetected && !neutralPose && evaluated.pose && Math.abs(evaluated.pose.yawDeg) < 28 && Math.abs(evaluated.pose.pitchDeg) < 28) {
+            calibSamples.push({
+              yawDeg: evaluated.pose.yawDeg,
+              pitchDeg: evaluated.pose.pitchDeg,
+              gazeDown: (evaluated.gaze && !evaluated.gaze.isBlinking) ? evaluated.gaze.gazeDown : 0.15
+            });
+            if (calibSamples.length >= CALIBRATION_FRAMES) {
+              const avg = (k) => calibSamples.reduce((s, x) => s + x[k], 0) / calibSamples.length;
+              neutralPose = {
+                yawDeg: Math.round(avg('yawDeg')),
+                pitchDeg: Math.round(avg('pitchDeg')),
+                gazeDown: Number(avg('gazeDown').toFixed(3))
+              };
+            } else {
+              emitSignal({
+                available: true,
+                likelyAway: false,
+                calibrating: true,
+                source: detectorKind,
+                faceBox: evaluated.faceBox,
+                phoneBox: lastPhone.box,
+                phoneConfidence: lastPhone.confidence,
+                trackPoints: outPoints,
+                pose: lastPose,
+                statusLabel: `Calibrating pose (${calibSamples.length}/${CALIBRATION_FRAMES})`,
+                category: 'focused',
+                awayStreak: 0
+              });
+              return;
+            }
+          }
+
+          const nPitch = neutralPose ? neutralPose.pitchDeg : 0;
+          const nGazeDown = neutralPose ? neutralPose.gazeDown : 0.15;
+          const isHeadSlightlyDown = Boolean(
+            (lastPose && (Math.abs(lastPose.pitchDeg - nPitch) > 12)) ||
+            (evaluated.gaze && !evaluated.gaze.isBlinking && (evaluated.gaze.gazeDown - nGazeDown) > 0.25)
+          );
+
+          const sleepEval = evaluateDrowsiness({
+            closedStreak,
+            yawnStreak,
+            perclos,
+            perclosSamples,
+            eyesClosedNow: evaluated.eyesClosedNow,
+            isHeadDown: isHeadSlightlyDown
+          });
+
+          const phoneDistracted = Boolean(
+            (phoneStreak >= PHONE_CONSECUTIVE_AWAY) ||
+            (phoneStreak >= 1 && isHeadSlightlyDown) ||
+            (phoneStreak >= 1 && !evaluated.faceDetected)
+          );
+
+          let frameDistracted = evaluated.lookingAway;
+          let frameReason = evaluated.reason;
+          let category = evaluated.category || 'gaze';
+
+          if (phoneDistracted) {
+            frameDistracted = true;
+            category = 'phone';
+            frameReason = isHeadSlightlyDown || !evaluated.faceDetected
+              ? `Looking at phone (${lastPhone.confidence}%)`
+              : `Phone detected (${lastPhone.confidence}%)`;
+          } else if (sleepEval.drowsy) {
+            frameDistracted = true;
+            category = 'sleep';
+            frameReason = sleepEval.reason;
+          }
+
+          // Asymmetric hysteresis: ~1s to enter distracted, ~0.5s crisp recovery back to focused
+          if (frameDistracted) {
             consecutiveAway++;
+            consecutiveFocused = 0;
+            if (phoneDistracted || consecutiveAway >= CONSECUTIVE_AWAY_THRESHOLD) {
+              isCurrentlyAway = true;
+            }
             emitSignal({
               available: true,
-              likelyAway: consecutiveAway >= CONSECUTIVE_AWAY_THRESHOLD,
-              source: 'mediapipe-face-landmarker',
+              likelyAway: isCurrentlyAway,
+              source: detectorKind,
               faceBox: evaluated.faceBox,
-              trackPoints: evaluated.trackPoints,
-              pose: evaluated.pose,
-              statusLabel: consecutiveAway >= CONSECUTIVE_AWAY_THRESHOLD ? evaluated.reason : 'Checking gaze...',
+              phoneBox: lastPhone.box,
+              phoneConfidence: lastPhone.confidence,
+              trackPoints: outPoints,
+              pose: lastPose,
+              gaze: evaluated.gaze,
+              perclos: Math.round(perclos * 100),
+              category: isCurrentlyAway ? category : 'focused',
+              statusLabel: isCurrentlyAway ? frameReason : 'Checking gaze...',
               awayStreak: consecutiveAway
             });
           } else {
             consecutiveAway = 0;
+            consecutiveFocused++;
+            if (consecutiveFocused >= CONSECUTIVE_FOCUSED_THRESHOLD) isCurrentlyAway = false;
             emitSignal({
               available: true,
-              likelyAway: false,
-              source: 'mediapipe-face-landmarker',
+              likelyAway: isCurrentlyAway,
+              source: detectorKind,
               faceBox: evaluated.faceBox,
-              trackPoints: evaluated.trackPoints,
-              pose: evaluated.pose,
+              phoneBox: lastPhone.box,
+              phoneConfidence: lastPhone.confidence,
+              trackPoints: outPoints,
+              pose: lastPose,
+              gaze: evaluated.gaze,
+              perclos: Math.round(perclos * 100),
+              category: isCurrentlyAway ? category : 'focused',
               statusLabel: evaluated.reason,
               awayStreak: 0
             });
@@ -954,10 +1373,11 @@
       sampleTimer = setInterval(sampleOnce, SAMPLE_INTERVAL_MS);
       sampleOnce();
 
-      // Upgrade seamlessly to real MediaPipe 3D ML FaceLandmarker once loaded locally
+      // Upgrade seamlessly to real MediaPipe 3D ML FaceLandmarker + ObjectDetector (phone check)
       if (mpLoader) {
         mpLoader()
-          .then((lm) => {
+          .then((bundle) => {
+            const lm = (bundle && bundle.faceLandmarker) ? bundle.faceLandmarker : bundle;
             if (!active) {
               if (lm && typeof lm.close === 'function') try { lm.close(); } catch (e) { /* ignore */ }
               return;
@@ -965,9 +1385,34 @@
             mpLandmarker = lm;
             detectorKind = 'mediapipe-face-landmarker';
             consecutiveAway = 0;
+            consecutiveFocused = 0;
+            isCurrentlyAway = false;
             neutralPose = null;
+            calibSamples = [];
+            closedStreak = 0;
+            yawnStreak = 0;
+            eyeClosedHistory = [];
+            phoneStreak = 0;
+            lastPhone = { phoneDetected: false, confidence: 0, box: null };
             lastVideoTime = -1;
             emitStatus('active', 'ml-ready');
+
+            // Load EfficientDet-Lite0 phone detector alongside FaceLandmarker (non-blocking)
+            if (bundle && bundle.mod && bundle.vision) {
+              loadMediaPipeObjectDetector(bundle)
+                .then((objDet) => {
+                  if (!active) {
+                    if (objDet && typeof objDet.close === 'function') try { objDet.close(); } catch (e) { /* ignore */ }
+                    return;
+                  }
+                  if (objDet) {
+                    mpObjectDetector = objDet;
+                    detectorKind = 'mediapipe-face-and-phone';
+                    emitStatus('active', 'ml-phone-ready');
+                  }
+                })
+                .catch(() => { /* Face + sleep ML still active without phone detector */ });
+            }
           })
           .catch(() => {
             // Silently keep Tier 2/3 offline tracker running if CDN/WASM is blocked
@@ -1015,9 +1460,24 @@
   return {
     SAMPLE_INTERVAL_MS,
     CONSECUTIVE_AWAY_THRESHOLD,
+    CONSECUTIVE_FOCUSED_THRESHOLD,
+    CALIBRATION_FRAMES,
     MAX_YAW_DEG,
     MAX_PITCH_DEG,
+    MAX_GAZE_DOWN_DELTA,
+    MAX_GAZE_SIDE,
+    EAR_CLOSED_THRESHOLD,
+    MAR_YAWN_THRESHOLD,
+    EYES_CLOSED_FRAMES,
+    YAWN_FRAMES,
+    PERCLOS_SLEEPY_THRESHOLD,
+    PHONE_SCORE_THRESHOLD,
     extractHeadPoseFromMatrix,
+    extractEyeGazeMetrics,
+    computeEyeAspectRatio,
+    computeMouthAspectRatio,
+    evaluateDrowsiness,
+    evaluatePhoneDetections,
     estimateHeadPoseFromLandmarks,
     evaluateMediaPipeResult,
     analyzeLumaFrame,
