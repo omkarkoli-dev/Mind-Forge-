@@ -1111,23 +1111,23 @@
           <div class="field-stack">
             <label for="selectFocusIntervention">When MindForge notices possible disengagement</label>
             <select id="selectFocusIntervention" class="btn-comfort">
-              <option value="ask">Ask me / gentle suggestion (Default)</option>
-              <option value="game">Suggest a relevant learning mini-game</option>
+              <option value="ask">Auto-open quick mini-game after 20s (Default)</option>
+              <option value="game">Auto-open relevant learning mini-game</option>
               <option value="break">Suggest a 2-minute brain break</option>
               <option value="reminder">Show a gentle focus reminder</option>
               <option value="none">Do not interrupt me</option>
             </select>
-            <p class="field-hint">Games never open automatically. You always choose what happens next.</p>
+            <p class="field-hint">A live distraction timer starts when you step away or lose focus. You can press "I'm here" or close any activity anytime.</p>
           </div>
 
           <div class="field-stack">
-            <label for="selectFocusSensitivity">Check-in sensitivity</label>
+            <label for="selectFocusSensitivity">Distraction timer duration</label>
             <select id="selectFocusSensitivity" class="btn-comfort">
-              <option value="low">Low (fewer check-ins)</option>
-              <option value="balanced">Balanced (Default)</option>
-              <option value="high">High (sooner check-ins)</option>
+              <option value="low">Low (35s before reset game)</option>
+              <option value="balanced">Balanced (20s before reset game · Default)</option>
+              <option value="high">High (15s before reset game)</option>
             </select>
-            <p class="field-hint">Changes how readily a gentle check-in may appear; does not measure clinical attention.</p>
+            <p class="field-hint">Sets how long the timer runs while distracted before generating a topic mini-game.</p>
           </div>
         </div>
 
@@ -1466,6 +1466,46 @@
       </div>
     </div>
   </div>
+
+  <!-- Small Local Camera Tracking Preview Window (Mode B only; never recorded or uploaded) -->
+  <aside id="cameraPreviewWidget" class="camera-preview-widget" role="region" aria-label="Local camera tracking preview" aria-hidden="true">
+    <div class="camera-preview-head">
+      <span class="camera-preview-title">
+        <span id="cameraPreviewDot" class="camera-live-dot" aria-hidden="true"></span>
+        <span>Local preview</span>
+      </span>
+      <div class="camera-preview-controls">
+        <button type="button" id="btnCameraRecalibrate" class="cam-ctrl-btn" title="Recalibrate seat position" aria-label="Recalibrate seat position">&#8634;</button>
+        <button type="button" id="btnCameraMinimize" class="cam-ctrl-btn" title="Minimize preview" aria-label="Minimize camera preview">&minus;</button>
+        <button type="button" id="btnCameraPreviewStop" class="cam-ctrl-btn cam-ctrl-stop" title="Stop camera" aria-label="Stop camera">&times;</button>
+      </div>
+    </div>
+    <div class="camera-preview-stage">
+      <video id="cameraPreviewVideo" class="camera-preview-video" autoplay muted playsinline></video>
+      <canvas id="cameraPreviewOverlay" class="camera-preview-overlay" width="240" height="180" aria-hidden="true"></canvas>
+      <span id="cameraDetectorKind" class="camera-detector-badge">Presence tracking</span>
+    </div>
+    <div class="camera-preview-foot">
+      <div id="cameraTrackingState" class="camera-tracking-state" role="status">Starting camera...</div>
+      <div id="cameraDistractionRow" class="camera-distraction-row">
+        <span id="cameraDistractionText">Focused · Game in 20s if away</span>
+        <div class="camera-distraction-track" aria-hidden="true">
+          <div id="cameraDistractionFill" class="camera-distraction-fill"></div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Floating Distraction Timer Pill (Mode A or minimized camera widget) -->
+  <aside id="focusDistractionTimer" class="focus-distraction-timer" role="status" aria-live="polite" aria-hidden="true">
+    <div class="focus-distraction-top">
+      <span id="focusDistractionText">Distracted 01s / 20s — mini-game soon</span>
+      <button type="button" id="btnFocusTimerHere" class="btn btn-comfort btn-sm">I'm here</button>
+    </div>
+    <div class="camera-distraction-track" aria-hidden="true">
+      <div id="focusDistractionFill" class="camera-distraction-fill"></div>
+    </div>
+  </aside>
 
   <!-- Non-blocking Adaptive Focus Check-in Prompt (Phases 2 & 4) -->
   <aside id="focusCheckinPrompt" class="focus-checkin-prompt" role="region" aria-label="Focus support check-in" aria-live="polite" aria-hidden="true">

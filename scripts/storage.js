@@ -66,10 +66,10 @@
       mode: 'browser',        // 'browser' (Mode A default) | 'camera' (Mode B opt-in) | 'manual' (Mode C)
       intervention: 'ask',    // 'ask' | 'game' | 'break' | 'reminder' | 'none'
       sensitivity: 'balanced',// 'low' | 'balanced' | 'high'
-      graceSeconds: 45,
-      settlingSeconds: 12,
-      cooldownSeconds: 600,
-      maxSuggestionsPerSession: 2,
+      graceSeconds: 20,
+      settlingSeconds: 8,
+      cooldownSeconds: 120,
+      maxSuggestionsPerSession: 4,
       sessionWindowSeconds: 3600
     },
     privacyConsent: {

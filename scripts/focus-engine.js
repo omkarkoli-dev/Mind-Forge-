@@ -32,21 +32,21 @@
     COOLDOWN: 'cooldown'
   });
 
-  // Conservative usability-testing defaults (NOT clinical thresholds)
+  // Responsive usability-testing defaults (NOT clinical thresholds)
   const SENSITIVITY_GRACE_SECONDS = Object.freeze({
-    low: 75,
-    balanced: 45,
-    high: 30
+    low: 35,
+    balanced: 20,
+    high: 15
   });
 
   const DEFAULT_FOCUS_PREFERENCES = Object.freeze({
     mode: 'browser',                  // Mode A (Privacy-first) is the default
-    intervention: 'ask',              // Gentle student-controlled prompt
+    intervention: 'ask',              // Gentle student-controlled prompt / 20s quick game
     sensitivity: 'balanced',          // 'low' | 'balanced' | 'high'
-    graceSeconds: 45,                 // Sustained weak-signal grace window
-    settlingSeconds: 12,              // Settling window after returning to a hidden tab
-    cooldownSeconds: 600,             // 10-minute cooldown after dismiss/accept
-    maxSuggestionsPerSession: 2,      // Max 2 automatic suggestions per 60-minute window
+    graceSeconds: 20,                 // 20s distraction timer before generating/opening reset game
+    settlingSeconds: 8,               // Settling window after returning to a hidden tab
+    cooldownSeconds: 120,             // 2-minute cooldown after dismiss/accept
+    maxSuggestionsPerSession: 4,      // Max 4 automatic resets per 60-minute window
     sessionWindowSeconds: 3600        // 60-minute rolling window for suggestion cap
   });
 
@@ -74,7 +74,7 @@
 
     const defaultGrace = SENSITIVITY_GRACE_SECONDS[sensitivity] || DEFAULT_FOCUS_PREFERENCES.graceSeconds;
     const graceSeconds = Number.isFinite(Number(src.graceSeconds))
-      ? Math.max(20, Math.min(300, Math.round(Number(src.graceSeconds))))
+      ? Math.max(10, Math.min(300, Math.round(Number(src.graceSeconds))))
       : defaultGrace;
 
     const settlingSeconds = Number.isFinite(Number(src.settlingSeconds))
@@ -353,24 +353,34 @@
         signals.visual.likelyAway === true
       );
 
-      const minIdleBeforeAccumulate = 15000; // 15s minimum before weak signal starts counting
+      const minIdleBeforeAccumulate = 15000; // 15s minimum when only reading quietly without visual/blur signals
       const quietReadingThresholdMs = Math.round(graceMs * 2.5);
 
       let weakSignalActive = false;
-      if (hasVisualDisengagement && idleMs >= minIdleBeforeAccumulate) {
+      if (hasVisualDisengagement) {
+        // Camera confirms sustained absence / looking away -> start 20s distraction timer immediately
         weakSignalActive = true;
-      } else if (hasContextSignal && idleMs >= minIdleBeforeAccumulate) {
+      } else if (hasContextSignal) {
+        // Window blur / switched away from app -> start distraction timer immediately
         weakSignalActive = true;
       } else if (idleMs >= quietReadingThresholdMs) {
         // Very long stillness with no audio playing and no interaction
+        weakSignalActive = true;
+      } else if (idleMs >= minIdleBeforeAccumulate && hasContextSignal) {
         weakSignalActive = true;
       }
 
       if (weakSignalActive) {
         sustainedMs += dt;
+        if (state === STATES.OBSERVING && sustainedMs >= 1000) {
+          setState(STATES.POSSIBLE_DISENGAGEMENT, 'distraction-timer-running', t);
+        }
       } else {
         // Hysteresis decay so brief interruptions don't snap-trigger
         sustainedMs = Math.max(0, sustainedMs - dt * 2);
+        if (state === STATES.POSSIBLE_DISENGAGEMENT && sustainedMs === 0) {
+          setState(STATES.OBSERVING, 'distraction-cleared', t);
+        }
       }
 
       if (sustainedMs >= graceMs) {
@@ -454,6 +464,12 @@
         sessionMuted,
         sessionStarted,
         sustainedMs,
+        graceMs: getGraceMs(),
+        weakSignalActive: Boolean(
+          (prefs.mode === 'camera' && signals.visual && signals.visual.available && signals.visual.likelyAway === true) ||
+          !signals.windowFocused ||
+          signals.hadRecentContextShift
+        ),
         cooldownRemainingMs: cooldownUntil > t ? (cooldownUntil - t) : 0,
         suggestionsInWindow: suggestionTimestamps.length,
         maxSuggestionsPerSession: prefs.maxSuggestionsPerSession,

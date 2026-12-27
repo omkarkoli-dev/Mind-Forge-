@@ -2191,12 +2191,12 @@ A DIMM is a compact circuit board containing RAM chips that snaps directly into 
       });
     }
     const selectedSens = dom.selectFocusSensitivity ? dom.selectFocusSensitivity.value : 'balanced';
-    const graceMap = { low: 75, balanced: 45, high: 30 };
+    const graceMap = { low: 35, balanced: 20, high: 15 };
     updates.focus = {
       mode: selectedFocusMode,
       intervention: dom.selectFocusIntervention ? dom.selectFocusIntervention.value : 'ask',
       sensitivity: selectedSens,
-      graceSeconds: graceMap[selectedSens] || 45
+      graceSeconds: graceMap[selectedSens] || 20
     };
 
     // Save Indian DPDP age & guardian consent confirmation

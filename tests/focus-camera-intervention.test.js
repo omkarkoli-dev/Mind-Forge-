@@ -162,6 +162,69 @@ test('Phase 3: luma analyzer marks dark/covered frames unavailable and never fal
   assert.equal(texRes.faceLikelyPresent, true);
 });
 
+test('Phase 3+: analyzePresenceFrame detects dark frames, seated presence, and empty seat vs baseline', () => {
+  const dark = new Uint8ClampedArray(64 * 48 * 4).fill(5);
+  assert.equal(FocusCamera.analyzePresenceFrame(dark, 64, 48, null, null).available, false);
+
+  // Seated frame with warm skin-tone patch in center oval
+  const seated = new Uint8ClampedArray(64 * 48 * 4);
+  for (let i = 0; i < 64 * 48; i++) {
+    const x = i % 64;
+    const y = Math.floor(i / 64);
+    const inFace = x >= 22 && x <= 42 && y >= 12 && y <= 34;
+    const idx = i * 4;
+    seated[idx] = inFace ? 196 : 160;
+    seated[idx + 1] = inFace ? 148 : 165;
+    seated[idx + 2] = inFace ? 120 : 175;
+    seated[idx + 3] = 255;
+  }
+  const seatedRes = FocusCamera.analyzePresenceFrame(seated, 64, 48, null, null);
+  assert.equal(seatedRes.available, true);
+  assert.equal(seatedRes.faceLikelyPresent, true);
+  assert.ok(seatedRes.skinRatio > 0.15);
+
+  // Empty chair / wall that differs sharply from seated baseline (no skin tone, no motion)
+  const emptyWall = new Uint8ClampedArray(64 * 48 * 4);
+  for (let i = 0; i < 64 * 48; i++) {
+    const idx = i * 4;
+    const stripe = (i % 8 < 4) ? 80 : 115;
+    emptyWall[idx] = stripe;
+    emptyWall[idx + 1] = stripe + 10;
+    emptyWall[idx + 2] = stripe + 25;
+    emptyWall[idx + 3] = 255;
+  }
+  const emptyRes = FocusCamera.analyzePresenceFrame(emptyWall, 64, 48, emptyWall.map((_, i) => i), seatedRes.lumaFrame);
+  const emptyStable = FocusCamera.analyzePresenceFrame(emptyWall, 64, 48, null, seatedRes.lumaFrame);
+  assert.equal(emptyStable.available, true);
+  assert.equal(emptyStable.faceLikelyPresent, false);
+  assert.equal(emptyStable.statusLabel, 'Seat looks empty');
+  assert.ok(emptyRes.baselineDiff > 20);
+});
+
+test('Phase 3+: default distraction timer is 20s and starts immediately on visual absence or blur', () => {
+  assert.equal(FocusEngine.DEFAULT_FOCUS_PREFERENCES.graceSeconds, 20);
+  const suggestions = [];
+  const engine = FocusEngine.createEngine({ mode: 'camera' }, {
+    onSuggestionReady: (d) => suggestions.push(d)
+  });
+  let t = 100000;
+  engine.startSession(t);
+  engine.updateContext({ visual: { available: true, likelyAway: true } }, t);
+  // After 3s, sustainedMs should ALREADY be accumulating (no 15s delay)
+  t += 3000;
+  let snap = engine.tick(t);
+  assert.equal(snap.sustainedMs, 3000);
+  assert.equal(snap.state, FocusEngine.STATES.POSSIBLE_DISENGAGEMENT);
+  assert.equal(suggestions.length, 0);
+
+  // At 20s total, suggestion triggers immediately
+  for (let s = 4; s <= 20; s++) {
+    t += 1000;
+    snap = engine.tick(t);
+  }
+  assert.equal(suggestions.length, 1);
+});
+
 test('Phase 3: zero network transmission calls exist in focus-camera.js or focus-intervention.js', () => {
   const camSrc = fs.readFileSync(path.join(ROOT, 'scripts/focus-camera.js'), 'utf8');
   const intSrc = fs.readFileSync(path.join(ROOT, 'scripts/focus-intervention.js'), 'utf8');

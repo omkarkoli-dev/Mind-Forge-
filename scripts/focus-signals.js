@@ -1,29 +1,33 @@
 /**
- * MINDFORGE V3 - Focus Signals, Mode B Camera Orchestration & Check-in Controller (Phases 2, 3 & 4)
+ * MINDFORGE V3 - Focus Signals, Mode B Camera Preview & 20s Distraction Timer Controller
  *
  * Connects:
  * - Mode A browser signals (Page Visibility API, window focus, meaningful in-app interactions)
- * - Mode B optional on-device camera signals (ONLY after explicit user activation via #cameraConsentModal)
- * - Phase 4 student-controlled non-blocking check-in prompt (#focusCheckinPrompt) & return-to-learning flow
+ * - Mode B optional on-device camera signals + live local preview window (#cameraPreviewWidget)
+ * - Live distraction countdown timer (0s -> 20s) in both camera widget and floating pill
+ * - Background pre-generation of a topic-matched mini-game during distraction so it opens instantly at 20s
+ * - Return-to-learning context preservation without ever recording or uploading video
  *
  * Strict privacy guarantees:
  * - Camera stays off by default. Selecting Mode B card does NOT request camera permission.
  * - Camera stops immediately on Stop button, mode switch, tab hide, track revocation, or wipe.
- * - Zero network calls, zero Gemini payloads, zero analytics or telemetry logs.
- * - Never auto-opens a game or modal without an explicit student click.
+ * - Zero network calls for focus/camera data, zero video uploads, zero telemetry logs.
  */
 
 (function (window, document) {
   'use strict';
 
-  const TICK_INTERVAL_MS = 3000;
-  const LEARNING_TABS = new Set(['read', 'create', 'generate', 'gym']);
+  const TICK_INTERVAL_MS = 1000;
+  const PRE_GEN_AT_MS = 6000;
+  const LEARNING_TABS = new Set(['home', 'read', 'create', 'generate', 'gym']);
 
   let engine = null;
   let tickTimer = null;
   let currentTab = 'home';
   let promptVisible = false;
   let initialized = false;
+  let lastVisualSignal = null;
+  let preGenDoneForEpisode = false;
 
   function getPrefsFromStorage() {
     if (window.StorageService && typeof window.StorageService.getFocusPreferences === 'function') {
@@ -31,7 +35,7 @@
     }
     return window.FocusDecisionEngine
       ? { ...window.FocusDecisionEngine.DEFAULT_FOCUS_PREFERENCES }
-      : { mode: 'browser', intervention: 'ask' };
+      : { mode: 'browser', intervention: 'ask', graceSeconds: 20 };
   }
 
   function getConsentFromStorage() {
@@ -39,6 +43,15 @@
       return window.StorageService.getPrivacyConsent();
     }
     return { ageGroup: 'unset', guardianConfirmed: false };
+  }
+
+  function getCurrentTopicTitle() {
+    const lessonSelect = document.getElementById('lessonSelect');
+    if (lessonSelect && lessonSelect.selectedOptions && lessonSelect.selectedOptions[0]) {
+      const txt = String(lessonSelect.selectedOptions[0].textContent || '').trim();
+      if (txt) return txt;
+    }
+    return 'Active Learning';
   }
 
   function isAudioOrSpeechActive() {
@@ -73,26 +86,97 @@
   }
 
   /* ------------------------------------------------------------------------ */
-  /* Mode B Camera UI Status & Explicit Opt-In Controls (Phase 3)             */
+  /* Live Camera Preview Window & Tracking Overlay                            */
   /* ------------------------------------------------------------------------ */
+
+  function drawTrackingOverlay(signal) {
+    const canvas = document.getElementById('cameraPreviewOverlay');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const w = canvas.width || 240;
+    const h = canvas.height || 180;
+    ctx.clearRect(0, 0, w, h);
+
+    if (!signal) return;
+
+    let color = '#5FB38A'; // calm green (tracked)
+    if (!signal.available) color = '#94A3B8'; // muted slate (dark / covered)
+    else if (signal.calibrating) color = '#6EA2FF'; // soft blue (calibrating)
+    else if (signal.likelyAway || (signal.awayStreak && signal.awayStreak > 0)) color = '#E3A020'; // amber (checking / away)
+
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.5;
+
+    if (signal.faceBox) {
+      const x = signal.faceBox.x * w;
+      const y = signal.faceBox.y * h;
+      const bw = signal.faceBox.width * w;
+      const bh = signal.faceBox.height * h;
+      const r = Math.min(10, bw / 5, bh / 5);
+
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(x, y, bw, bh, r);
+      } else {
+        ctx.rect(x, y, bw, bh);
+      }
+      ctx.stroke();
+
+      // Subtle corner brackets for visual clarity
+      ctx.lineWidth = 3.5;
+      const cl = Math.min(14, bw * 0.25, bh * 0.25);
+      ctx.beginPath();
+      ctx.moveTo(x, y + cl); ctx.lineTo(x, y); ctx.lineTo(x + cl, y);
+      ctx.moveTo(x + bw - cl, y); ctx.lineTo(x + bw, y); ctx.lineTo(x + bw, y + cl);
+      ctx.moveTo(x, y + bh - cl); ctx.lineTo(x, y + bh); ctx.lineTo(x + cl, y + bh);
+      ctx.moveTo(x + bw - cl, y + bh); ctx.lineTo(x + bw, y + bh); ctx.lineTo(x + bw, y + bh - cl);
+      ctx.stroke();
+    } else {
+      // Guide oval for smart-presence / no-face state
+      ctx.setLineDash([7, 6]);
+      ctx.beginPath();
+      ctx.ellipse(w * 0.5, h * 0.48, w * 0.30, h * 0.38, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
 
   function updateCameraStatusUI(statusInfo) {
     const isActive = Boolean(statusInfo && statusInfo.active);
     const banner = document.getElementById('cameraActiveBanner');
+    const preview = document.getElementById('cameraPreviewWidget');
     const btnStart = document.getElementById('btnStartCameraFocus');
     const btnStop = document.getElementById('btnStopCameraFocus');
     const statusText = document.getElementById('cameraFocusStatusText');
+    const detectorBadge = document.getElementById('cameraDetectorKind');
 
     if (banner) {
       banner.style.display = isActive ? 'inline-flex' : 'none';
       banner.setAttribute('aria-hidden', String(!isActive));
+    }
+    if (preview) {
+      preview.classList.toggle('active', isActive);
+      preview.setAttribute('aria-hidden', String(!isActive));
+      if (!isActive) {
+        preview.classList.remove('is-away', 'is-unavailable');
+        drawTrackingOverlay(null);
+      }
+    }
+    if (detectorBadge && statusInfo && statusInfo.detectorKind) {
+      detectorBadge.textContent = statusInfo.detectorKind === 'native-face-detector'
+        ? 'Face tracking'
+        : 'Presence tracking';
     }
     if (btnStart) btnStart.style.display = isActive ? 'none' : '';
     if (btnStop) btnStop.style.display = isActive ? '' : 'none';
 
     if (statusText) {
       if (isActive) {
-        statusText.textContent = 'Camera-assisted focus is on (local on-device only; nothing is recorded or uploaded).';
+        statusText.textContent = 'Camera-assisted focus is on. See the small live window in the corner (local only; nothing is recorded or uploaded).';
       } else if (statusInfo && statusInfo.reason === 'permission-denied') {
         statusText.textContent = 'Camera permission was declined. MindForge fell back to Privacy-first (Mode A).';
       } else if (statusInfo && statusInfo.reason === 'camera-not-found') {
@@ -111,6 +195,99 @@
     }
   }
 
+  function updateDistractionTimerUI(snap) {
+    const camWidget = document.getElementById('cameraPreviewWidget');
+    const camStateEl = document.getElementById('cameraTrackingState');
+    const camTimerRow = document.getElementById('cameraDistractionRow');
+    const camTimerText = document.getElementById('cameraDistractionText');
+    const camTimerFill = document.getElementById('cameraDistractionFill');
+    const camDot = document.getElementById('cameraPreviewDot');
+
+    const floatPill = document.getElementById('focusDistractionTimer');
+    const floatText = document.getElementById('focusDistractionText');
+    const floatFill = document.getElementById('focusDistractionFill');
+
+    const camActive = Boolean(window.FocusCameraProvider && window.FocusCameraProvider.getState().active);
+    const sustainedMs = (snap && snap.sustainedMs) || 0;
+    const graceMs = (snap && snap.graceMs) || 20000;
+    const graceSec = Math.max(1, Math.round(graceMs / 1000));
+    const elapsedSec = Math.min(graceSec, Math.floor(sustainedMs / 1000));
+    const pct = Math.max(0, Math.min(100, Math.round((sustainedMs / graceMs) * 100)));
+    const isCounting = sustainedMs >= 1000;
+    const sig = lastVisualSignal;
+
+    // 1. Update camera preview widget diagnostics & timer
+    if (camWidget && camActive) {
+      const away = Boolean(isCounting || (sig && sig.available && sig.likelyAway));
+      const unavailable = Boolean(sig && !sig.available);
+      camWidget.classList.toggle('is-away', away);
+      camWidget.classList.toggle('is-unavailable', unavailable);
+
+      if (camDot) {
+        camDot.classList.toggle('is-away', away);
+        camDot.classList.toggle('is-unavailable', unavailable);
+      }
+
+      if (camStateEl) {
+        if (isCounting) {
+          camStateEl.textContent = (sig && sig.statusLabel) ? sig.statusLabel : 'Away from focus';
+        } else if (sig && sig.statusLabel) {
+          camStateEl.textContent = sig.statusLabel;
+        } else {
+          camStateEl.textContent = 'Tracking active';
+        }
+      }
+
+      if (camTimerRow && camTimerText && camTimerFill) {
+        if (isCounting) {
+          camTimerRow.classList.add('active');
+          const secPad = String(elapsedSec).padStart(2, '0');
+          camTimerText.textContent = `Distracted: ${secPad}s / ${graceSec}s`;
+          camTimerFill.style.width = `${pct}%`;
+        } else if (snap && snap.cooldownRemainingMs > 0) {
+          const cdSec = Math.ceil(snap.cooldownRemainingMs / 1000);
+          camTimerRow.classList.remove('active');
+          camTimerText.textContent = `Reset paused · ${cdSec}s cooldown`;
+          camTimerFill.style.width = '0%';
+        } else {
+          camTimerRow.classList.remove('active');
+          camTimerText.textContent = `Focused · Game in ${graceSec}s if away`;
+          camTimerFill.style.width = '0%';
+        }
+      }
+    }
+
+    // 2. Standalone floating timer pill (shown in Mode A or when camera widget is minimized)
+    const camMinimized = Boolean(camWidget && camWidget.classList.contains('minimized'));
+    const showFloat = isCounting && (!camActive || camMinimized) && !document.hidden;
+    if (floatPill) {
+      floatPill.classList.toggle('active', showFloat);
+      floatPill.setAttribute('aria-hidden', String(!showFloat));
+      if (showFloat && floatText && floatFill) {
+        const secPad = String(elapsedSec).padStart(2, '0');
+        floatText.textContent = `Distracted ${secPad}s / ${graceSec}s — mini-game soon`;
+        floatFill.style.width = `${pct}%`;
+      }
+    }
+  }
+
+  function maybePreGenerateGame(snap) {
+    if (!snap || preGenDoneForEpisode) return;
+    if (snap.sustainedMs < PRE_GEN_AT_MS) return;
+    const pref = snap.preferences || {};
+    if (pref.intervention === 'none' || pref.intervention === 'break' || pref.intervention === 'reminder') return;
+    if (!window.FocusGameService || typeof window.FocusGameService.getGameContent !== 'function') return;
+
+    preGenDoneForEpisode = true;
+    window.FocusGameService.getGameContent({
+      topicTitle: getCurrentTopicTitle(),
+      templateId: 'multiple-choice',
+      difficulty: 'easy',
+      language: 'en',
+      forceRegenerate: false
+    }).catch(() => { /* safe offline fallback */ });
+  }
+
   function fallbackToModeA(reasonMessage) {
     if (window.StorageService && typeof window.StorageService.saveFocusPreferences === 'function') {
       window.StorageService.saveFocusPreferences({ mode: 'browser' });
@@ -119,6 +296,7 @@
       engine.setPreferences({ mode: 'browser' });
       engine.updateContext({ visual: null });
     }
+    lastVisualSignal = null;
     if (reasonMessage && window.UI && typeof window.UI.toast === 'function') {
       window.UI.toast(reasonMessage, { type: 'info' });
     }
@@ -131,7 +309,6 @@
     }
     if (!window.FocusCameraProvider) return { ok: false, reason: 'unavailable' };
 
-    // Indian DPDP Act 2023 guardrail for under-18 learners
     const consent = getConsentFromStorage();
     if (consent.ageGroup === 'under_18' && !consent.guardianConfirmed) {
       if (window.UI && typeof window.UI.toast === 'function') {
@@ -140,7 +317,6 @@
       return { ok: false, reason: 'guardian-consent-required' };
     }
 
-    // Persist Mode B selection only upon explicit activation
     if (window.StorageService && typeof window.StorageService.saveFocusPreferences === 'function') {
       window.StorageService.saveFocusPreferences({ mode: 'camera' });
     }
@@ -148,7 +324,10 @@
 
     const res = await window.FocusCameraProvider.start({
       onSignal: (visualSignal) => {
+        lastVisualSignal = visualSignal;
+        drawTrackingOverlay(visualSignal);
         if (engine) engine.updateContext({ visual: visualSignal });
+        updateDistractionTimerUI(engine ? engine.getSnapshot() : null);
       },
       onStatus: (info) => {
         updateCameraStatusUI(info);
@@ -164,9 +343,15 @@
       return res;
     }
 
+    // Close My profile modal so the learner immediately sees the live preview window on their study screen
+    const profileModal = document.getElementById('profileModal');
+    if (profileModal && profileModal.classList.contains('active') && window.UI && typeof window.UI.closeModal === 'function') {
+      window.UI.closeModal(profileModal);
+    }
+
     updateCameraStatusUI({ active: true, reason: 'started', detectorKind: res.detectorKind });
     if (window.UI && typeof window.UI.toast === 'function') {
-      window.UI.toast('Camera-assisted focus is on (local on-device only). Press Stop camera anytime.', { type: 'success' });
+      window.UI.toast('Camera-assisted focus is on. Distraction timer triggers a quick game in 20s.', { type: 'success' });
     }
     return res;
   }
@@ -175,12 +360,15 @@
     if (window.FocusCameraProvider) {
       window.FocusCameraProvider.stop(reason || 'user-stopped');
     }
+    lastVisualSignal = null;
+    preGenDoneForEpisode = false;
     if (engine) engine.updateContext({ visual: null });
     updateCameraStatusUI({ active: false, reason: reason || 'user-stopped' });
+    updateDistractionTimerUI(engine ? engine.getSnapshot() : null);
   }
 
   /* ------------------------------------------------------------------------ */
-  /* Non-Blocking Check-in Prompt (Phase 4)                                   */
+  /* Check-in Prompt & 20-Second Auto-Game Launch                             */
   /* ------------------------------------------------------------------------ */
 
   function hideCheckinPrompt() {
@@ -194,11 +382,26 @@
 
   function showCheckinPrompt(detail) {
     if (document.hidden || isCriticalTaskActive()) return;
-    const prompt = document.getElementById('focusCheckinPrompt');
-    if (!prompt) return;
-
     const intervention = (detail && detail.intervention) || 'ask';
     if (intervention === 'none') return;
+
+    preGenDoneForEpisode = false;
+
+    // For 'game' and default 'ask', open the pre-generated quick mini-game right at 20s!
+    if ((intervention === 'game' || intervention === 'ask') && window.FocusInterventionController) {
+      hideCheckinPrompt();
+      if (engine) engine.acceptIntervention('game');
+      updateDistractionTimerUI(engine ? engine.getSnapshot() : null);
+      window.FocusInterventionController.captureCurrentContext();
+      window.FocusInterventionController.openMiniGame();
+      if (window.UI && typeof window.UI.toast === 'function') {
+        window.UI.toast('Welcome back — here is a quick mini-game on your topic. Close anytime to continue.', { type: 'info' });
+      }
+      return;
+    }
+
+    const prompt = document.getElementById('focusCheckinPrompt');
+    if (!prompt) return;
 
     const titleEl = document.getElementById('focusCheckinTitle');
     const descEl = document.getElementById('focusCheckinDesc');
@@ -211,21 +414,15 @@
       if (intervention === 'break') {
         titleEl.textContent = 'Need a quick breather?';
         descEl.textContent = 'A short two-minute brain break is ready whenever you want one.';
-      } else if (intervention === 'reminder') {
+      } else {
         titleEl.textContent = 'Gentle focus check-in';
         descEl.textContent = 'Take a calm breath. Continue learning whenever you are ready.';
-      } else if (intervention === 'game') {
-        titleEl.textContent = 'Would a quick mini-game help?';
-        descEl.textContent = 'Try a short, calm topic check or keep learning at your own pace.';
-      } else {
-        titleEl.textContent = 'Would a quick reset help?';
-        descEl.textContent = 'Choose what would help you continue learning.';
       }
     }
 
-    if (btnGame) btnGame.style.display = (intervention === 'ask' || intervention === 'game') ? '' : 'none';
-    if (btnBreak) btnBreak.style.display = (intervention === 'ask' || intervention === 'break') ? '' : 'none';
-    if (btnExplain) btnExplain.style.display = (intervention === 'ask' || intervention === 'reminder') ? '' : 'none';
+    if (btnGame) btnGame.style.display = '';
+    if (btnBreak) btnBreak.style.display = intervention === 'break' ? '' : 'none';
+    if (btnExplain) btnExplain.style.display = '';
     if (btnContinue) btnContinue.textContent = "I'm focused, continue";
 
     prompt.classList.add('active');
@@ -246,11 +443,12 @@
 
   function handleMeaningfulInteraction(kind) {
     if (!engine || promptVisible) return;
+    preGenDoneForEpisode = false;
     engine.recordInteraction(kind);
+    updateDistractionTimerUI(engine.getSnapshot());
   }
 
   function bindControls() {
-    // Check-in prompt buttons
     const btnGame = document.getElementById('btnFocusSuggestGame');
     const btnBreak = document.getElementById('btnFocusSuggestBreak');
     const btnExplain = document.getElementById('btnFocusSuggestExplain');
@@ -295,26 +493,79 @@
     if (btnContinue) {
       btnContinue.addEventListener('click', () => {
         hideCheckinPrompt();
+        preGenDoneForEpisode = false;
         if (engine) engine.dismissSuggestion();
+        updateDistractionTimerUI(engine ? engine.getSnapshot() : null);
       });
     }
 
     if (btnClose) {
       btnClose.addEventListener('click', () => {
         hideCheckinPrompt();
+        preGenDoneForEpisode = false;
         if (engine) engine.dismissSuggestion();
+        updateDistractionTimerUI(engine ? engine.getSnapshot() : null);
       });
     }
 
     if (btnMute) {
       btnMute.addEventListener('click', () => {
         hideCheckinPrompt();
+        preGenDoneForEpisode = false;
         if (engine) engine.muteForSession();
+        updateDistractionTimerUI(engine ? engine.getSnapshot() : null);
         if (window.UI && typeof window.UI.toast === 'function') {
           window.UI.toast('Focus check-ins paused for this session. You can change this anytime in My profile.', { type: 'info' });
         }
       });
     }
+
+    // Floating distraction timer "I'm here" reset button
+    const btnTimerHere = document.getElementById('btnFocusTimerHere');
+    if (btnTimerHere) {
+      btnTimerHere.addEventListener('click', () => {
+        preGenDoneForEpisode = false;
+        if (engine) engine.recordInteraction('timer-ack');
+        updateDistractionTimerUI(engine ? engine.getSnapshot() : null);
+      });
+    }
+
+    // Camera preview window controls (minimize / recalibrate / stop)
+    const camWidget = document.getElementById('cameraPreviewWidget');
+    const btnCamMin = document.getElementById('btnCameraMinimize');
+    const btnCamRecal = document.getElementById('btnCameraRecalibrate');
+    const btnCamStop = document.getElementById('btnCameraPreviewStop');
+
+    if (btnCamMin && camWidget) {
+      btnCamMin.addEventListener('click', () => {
+        const min = camWidget.classList.toggle('minimized');
+        btnCamMin.textContent = min ? '+' : '−';
+        btnCamMin.setAttribute('aria-label', min ? 'Expand camera preview' : 'Minimize camera preview');
+        btnCamMin.setAttribute('title', min ? 'Expand preview' : 'Minimize preview');
+        updateDistractionTimerUI(engine ? engine.getSnapshot() : null);
+      });
+    }
+
+    if (btnCamRecal) {
+      btnCamRecal.addEventListener('click', () => {
+        if (window.FocusCameraProvider) window.FocusCameraProvider.recalibrate();
+        preGenDoneForEpisode = false;
+        if (engine) engine.recordInteraction('recalibrate');
+        if (window.UI && typeof window.UI.toast === 'function') {
+          window.UI.toast('Camera baseline reset to your current seat position.', { type: 'info' });
+        }
+      });
+    }
+
+    const stopWithToast = (e) => {
+      if (e) e.stopPropagation();
+      stopCameraAssistedMode('user-stopped');
+      if (window.UI && typeof window.UI.toast === 'function') {
+        window.UI.toast('Camera stopped. All video tracks released.', { type: 'info' });
+      }
+    };
+
+    if (btnCamStop) btnCamStop.addEventListener('click', stopWithToast);
 
     // Mode B Camera explicit start / pre-permission modal / stop controls
     const btnStartCam = document.getElementById('btnStartCameraFocus');
@@ -353,24 +604,8 @@
       });
     }
 
-    if (btnStopCam) {
-      btnStopCam.addEventListener('click', (e) => {
-        e.stopPropagation();
-        stopCameraAssistedMode('user-stopped');
-        if (window.UI && typeof window.UI.toast === 'function') {
-          window.UI.toast('Camera stopped. All video tracks released.', { type: 'info' });
-        }
-      });
-    }
-
-    if (btnTopbarStopCam) {
-      btnTopbarStopCam.addEventListener('click', () => {
-        stopCameraAssistedMode('user-stopped');
-        if (window.UI && typeof window.UI.toast === 'function') {
-          window.UI.toast('Camera stopped. All video tracks released.', { type: 'info' });
-        }
-      });
-    }
+    if (btnStopCam) btnStopCam.addEventListener('click', stopWithToast);
+    if (btnTopbarStopCam) btnTopbarStopCam.addEventListener('click', stopWithToast);
   }
 
   function init() {
@@ -399,8 +634,8 @@
     syncContextToEngine();
     bindControls();
     updateCameraStatusUI({ active: false });
+    updateDistractionTimerUI(engine.getSnapshot());
 
-    // 1. Page Visibility API — also releases Mode B camera immediately when hidden
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         hideCheckinPrompt();
@@ -409,20 +644,24 @@
         }
       }
       syncContextToEngine();
+      updateDistractionTimerUI(engine.getSnapshot());
     });
 
-    // 2. Window focus / blur
-    window.addEventListener('blur', () => syncContextToEngine());
-    window.addEventListener('focus', () => syncContextToEngine());
+    window.addEventListener('blur', () => {
+      syncContextToEngine();
+      updateDistractionTimerUI(engine.getSnapshot());
+    });
+    window.addEventListener('focus', () => {
+      syncContextToEngine();
+      updateDistractionTimerUI(engine.getSnapshot());
+    });
 
-    // 3. MindForge tab navigation
     document.addEventListener('mindforge:tabchange', (e) => {
       currentTab = (e && e.detail && e.detail.tab) || 'home';
       handleMeaningfulInteraction('tab-change');
       syncContextToEngine();
     });
 
-    // 4. Meaningful in-app interactions (NO keystroke logging, NO text capture)
     let lastScrollAt = 0;
     window.addEventListener('scroll', () => {
       const now = Date.now();
@@ -445,7 +684,6 @@
       }, { passive: true });
     }
 
-    // 5. Profile updates (switching from Mode B to Mode A or Manual stops camera immediately)
     window.addEventListener('brainProfileUpdated', () => {
       const updated = getPrefsFromStorage();
       if (updated.mode !== 'camera' && window.FocusCameraProvider && window.FocusCameraProvider.getState().active) {
@@ -456,6 +694,7 @@
         if (updated.mode === 'manual' || updated.intervention === 'none') {
           hideCheckinPrompt();
         }
+        updateDistractionTimerUI(engine.getSnapshot());
       }
     });
 
@@ -463,12 +702,14 @@
       hideCheckinPrompt();
       stopCameraAssistedMode('data-wiped');
       if (engine) engine.setPreferences(window.FocusDecisionEngine.DEFAULT_FOCUS_PREFERENCES);
+      updateDistractionTimerUI(engine ? engine.getSnapshot() : null);
     });
 
-    // 6. Lightweight periodic evaluation tick
     tickTimer = window.setInterval(() => {
       syncContextToEngine();
-      engine.tick();
+      const snap = engine.tick();
+      maybePreGenerateGame(snap);
+      updateDistractionTimerUI(snap);
     }, TICK_INTERVAL_MS);
   }
 
@@ -478,6 +719,9 @@
     recordInteraction: (kind) => handleMeaningfulInteraction(kind),
     startCameraAssistedMode,
     stopCameraAssistedMode,
+    updateCameraOverlay: drawTrackingOverlay,
+    updateDistractionTimerUI,
+    getCurrentTopicTitle,
     showCheckinPrompt,
     hideCheckinPrompt,
     muteForSession: () => {
