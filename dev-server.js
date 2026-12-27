@@ -64,7 +64,7 @@ const MIME = {
   '.woff': 'font/woff'
 };
 
-const ALLOWED_FILES = new Set(['/index.html', '/manifest.json', '/sw.js']);
+const ALLOWED_FILES = new Set(['/index.html', '/privacy.html', '/manifest.json', '/sw.js']);
 const ALLOWED_DIRS = ['/scripts/', '/styles/', '/icons/'];
 
 function resolveStatic(urlPath) {

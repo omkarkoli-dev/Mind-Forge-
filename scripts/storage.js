@@ -61,8 +61,57 @@
     rulerEnabled: false,
     speechRate: 1.0,
     voiceLang: 'en-IN',       // voice language for the podcast and spoken feedback
-    hasOnboarded: false
+    hasOnboarded: false,
+    focus: {
+      mode: 'browser',        // 'browser' (Mode A default) | 'camera' (Mode B opt-in) | 'manual' (Mode C)
+      intervention: 'ask',    // 'ask' | 'game' | 'break' | 'reminder' | 'none'
+      sensitivity: 'balanced',// 'low' | 'balanced' | 'high'
+      graceSeconds: 45,
+      settlingSeconds: 12,
+      cooldownSeconds: 600,
+      maxSuggestionsPerSession: 2,
+      sessionWindowSeconds: 3600
+    },
+    privacyConsent: {
+      ageGroup: 'unset',      // 'unset' | 'under_18' | 'adult_18_plus'
+      guardianConfirmed: false,
+      policyVersion: '1.0-IN',
+      policyAcceptedAt: null,
+      cameraOptInNoticeRead: false
+    }
   };
+
+  function normalizeFocus(raw) {
+    if (window.FocusDecisionEngine && typeof window.FocusDecisionEngine.normalizeFocusPreferences === 'function') {
+      return window.FocusDecisionEngine.normalizeFocusPreferences(raw);
+    }
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const validModes = ['browser', 'camera', 'manual'];
+    const validInterventions = ['ask', 'game', 'break', 'reminder', 'none'];
+    const validSens = ['low', 'balanced', 'high'];
+    return {
+      ...DEFAULT_PROFILE.focus,
+      ...src,
+      mode: validModes.includes(src.mode) ? src.mode : DEFAULT_PROFILE.focus.mode,
+      intervention: validInterventions.includes(src.intervention) ? src.intervention : DEFAULT_PROFILE.focus.intervention,
+      sensitivity: validSens.includes(src.sensitivity) ? src.sensitivity : DEFAULT_PROFILE.focus.sensitivity
+    };
+  }
+
+  function normalizeConsent(raw) {
+    if (window.FocusDecisionEngine && typeof window.FocusDecisionEngine.normalizePrivacyConsent === 'function') {
+      return window.FocusDecisionEngine.normalizePrivacyConsent(raw);
+    }
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const validAges = ['unset', 'under_18', 'adult_18_plus'];
+    const ageGroup = validAges.includes(src.ageGroup) ? src.ageGroup : DEFAULT_PROFILE.privacyConsent.ageGroup;
+    return {
+      ...DEFAULT_PROFILE.privacyConsent,
+      ...src,
+      ageGroup,
+      guardianConfirmed: ageGroup === 'under_18' ? Boolean(src.guardianConfirmed) : false
+    };
+  }
 
   const DEFAULT_STATS = {
     totalFocusMinutes: 0,
@@ -78,12 +127,27 @@
     getProfile: function () {
       try {
         const raw = localStorage.getItem(STORAGE_KEYS.BRAIN_PROFILE);
-        if (!raw) return { ...DEFAULT_PROFILE };
+        if (!raw) {
+          return {
+            ...DEFAULT_PROFILE,
+            focus: normalizeFocus(DEFAULT_PROFILE.focus),
+            privacyConsent: normalizeConsent(DEFAULT_PROFILE.privacyConsent)
+          };
+        }
         const parsed = JSON.parse(raw);
-        return { ...DEFAULT_PROFILE, ...parsed };
+        return {
+          ...DEFAULT_PROFILE,
+          ...parsed,
+          focus: normalizeFocus(parsed && parsed.focus),
+          privacyConsent: normalizeConsent(parsed && parsed.privacyConsent)
+        };
       } catch (err) {
         console.warn('[Storage] Error reading brain profile, using default:', err);
-        return { ...DEFAULT_PROFILE };
+        return {
+          ...DEFAULT_PROFILE,
+          focus: normalizeFocus(DEFAULT_PROFILE.focus),
+          privacyConsent: normalizeConsent(DEFAULT_PROFILE.privacyConsent)
+        };
       }
     },
 
@@ -93,7 +157,15 @@
     saveProfile: function (updates) {
       try {
         const current = this.getProfile();
-        const updated = { ...current, ...updates };
+        const u = updates && typeof updates === 'object' ? updates : {};
+        const updated = {
+          ...current,
+          ...u,
+          focus: u.focus ? normalizeFocus({ ...current.focus, ...u.focus }) : normalizeFocus(current.focus),
+          privacyConsent: u.privacyConsent
+            ? normalizeConsent({ ...current.privacyConsent, ...u.privacyConsent })
+            : normalizeConsent(current.privacyConsent)
+        };
         localStorage.setItem(STORAGE_KEYS.BRAIN_PROFILE, JSON.stringify(updated));
         this.applyProfile(updated);
         window.dispatchEvent(new CustomEvent('brainProfileUpdated', { detail: updated }));
@@ -105,12 +177,37 @@
     },
 
     /**
-     * Reset Brain Profile back to standard BDA recommended defaults
+     * Convenience helpers for Adaptive Focus Engine & Indian Privacy Consent
+     */
+    getFocusPreferences: function () {
+      return this.getProfile().focus;
+    },
+
+    saveFocusPreferences: function (focusUpdates) {
+      return this.saveProfile({ focus: focusUpdates }).focus;
+    },
+
+    getPrivacyConsent: function () {
+      return this.getProfile().privacyConsent;
+    },
+
+    savePrivacyConsent: function (consentUpdates) {
+      return this.saveProfile({ privacyConsent: consentUpdates }).privacyConsent;
+    },
+
+    /**
+     * Reset Brain Profile back to standard BDA recommended defaults (preserves consent if already recorded, resets focus to Mode A)
      */
     resetProfile: function () {
       try {
+        const existingConsent = this.getPrivacyConsent();
         localStorage.removeItem(STORAGE_KEYS.BRAIN_PROFILE);
-        const defaults = { ...DEFAULT_PROFILE, hasOnboarded: true };
+        const defaults = {
+          ...DEFAULT_PROFILE,
+          hasOnboarded: true,
+          focus: normalizeFocus(DEFAULT_PROFILE.focus),
+          privacyConsent: normalizeConsent(existingConsent)
+        };
         this.saveProfile(defaults);
         return defaults;
       } catch (err) {

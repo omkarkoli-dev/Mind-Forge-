@@ -1,0 +1,249 @@
+/**
+ * MINDFORGE V3 - Unit & Privacy Tests for Phases 3 & 4
+ * Covers:
+ * - Phase 3: Mode B explicit activation, audio:false, permission denial/not-found/in-use/unsupported fallbacks,
+ *   full MediaStreamTrack cleanup on stop/page-hide/track-revocation, luma analyzer dark-frame safety,
+ *   and zero network/upload code in focus-camera.js.
+ * - Phase 4: Learning context snapshot capture/consume/restore, topic-matched sample games,
+ *   never auto-opening a game, and integration between Mode B visual signals and FocusDecisionEngine.
+ */
+
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const FocusCamera = require('../scripts/focus-camera');
+const FocusIntervention = require('../scripts/focus-intervention');
+const FocusEngine = require('../scripts/focus-engine');
+const { resolveStatic } = require('../dev-server');
+
+const ROOT = path.resolve(__dirname, '..');
+
+function makeMockTrack() {
+  return {
+    stopped: false,
+    onended: null,
+    stop() { this.stopped = true; }
+  };
+}
+
+function makeMockMediaDeps(opts) {
+  const o = opts || {};
+  const track = makeMockTrack();
+  let getUserMediaCalls = [];
+  const doc = {
+    hidden: Boolean(o.hidden),
+    createElement: (tag) => {
+      if (tag === 'video') {
+        return { muted: false, playsInline: false, srcObject: null, readyState: 4, videoWidth: 320, videoHeight: 240, play: async () => {}, pause: () => {} };
+      }
+      return {
+        width: 64,
+        height: 48,
+        getContext: () => ({
+          drawImage: () => {},
+          getImageData: () => ({ data: new Uint8ClampedArray(64 * 48 * 4).fill(128) }),
+          clearRect: () => {}
+        })
+      };
+    }
+  };
+  const nav = o.noMediaDevices ? {} : {
+    mediaDevices: {
+      getUserMedia: async (constraints) => {
+        getUserMediaCalls.push(constraints);
+        if (o.rejectWith) throw o.rejectWith;
+        return { getTracks: () => [track] };
+      }
+    }
+  };
+  const win = {
+    isSecureContext: o.insecure ? false : true,
+    location: { hostname: o.insecure ? 'example.com' : 'localhost' }
+  };
+  return { nav, doc, win, track, getUserMediaCalls };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Phase 3: Mode B Camera Provider & Privacy Verification                     */
+/* -------------------------------------------------------------------------- */
+
+test('Phase 3: camera stays off by default and requests video-only (audio: false) on explicit start()', async () => {
+  const mock = makeMockMediaDeps();
+  const provider = FocusCamera.createCameraProvider({ navigator: mock.nav, document: mock.doc, window: mock.win });
+
+  assert.equal(provider.getState().active, false);
+  assert.equal(mock.getUserMediaCalls.length, 0);
+
+  const res = await provider.start();
+  assert.equal(res.ok, true);
+  assert.equal(provider.getState().active, true);
+  assert.equal(mock.getUserMediaCalls.length, 1);
+  assert.equal(mock.getUserMediaCalls[0].audio, false, 'Camera mode must never request microphone audio');
+
+  provider.stop('test-done');
+  assert.equal(provider.getState().active, false);
+  assert.equal(mock.track.stopped, true, 'All MediaStreamTracks must be stopped on stop()');
+});
+
+test('Phase 3: denied permission, missing camera, busy camera, and unsupported browser fall back cleanly', async () => {
+  const cases = [
+    { opt: { rejectWith: Object.assign(new Error('denied'), { name: 'NotAllowedError' }) }, expected: 'permission-denied' },
+    { opt: { rejectWith: Object.assign(new Error('missing'), { name: 'NotFoundError' }) }, expected: 'camera-not-found' },
+    { opt: { rejectWith: Object.assign(new Error('busy'), { name: 'NotReadableError' }) }, expected: 'camera-in-use' },
+    { opt: { noMediaDevices: true }, expected: 'unsupported-browser' },
+    { opt: { insecure: true }, expected: 'insecure-context' }
+  ];
+
+  for (const c of cases) {
+    const mock = makeMockMediaDeps(c.opt);
+    const provider = FocusCamera.createCameraProvider({ navigator: mock.nav, document: mock.doc, window: mock.win });
+    const res = await provider.start();
+    assert.equal(res.ok, false);
+    assert.equal(res.reason, c.expected);
+    assert.equal(provider.getState().active, false);
+  }
+});
+
+test('Phase 3: mid-session track revocation and page-hide release all camera tracks immediately', async () => {
+  const statuses = [];
+  const mock = makeMockMediaDeps();
+  const provider = FocusCamera.createCameraProvider({
+    navigator: mock.nav,
+    document: mock.doc,
+    window: mock.win,
+    onStatus: (s) => statuses.push(s)
+  });
+
+  await provider.start();
+  assert.equal(provider.getState().active, true);
+
+  // Simulate OS/browser revoking permission mid-session
+  mock.track.onended();
+  assert.equal(provider.getState().active, false);
+  assert.equal(mock.track.stopped, true);
+  assert.ok(statuses.some((s) => s.reason === 'track-ended'));
+
+  // Start again and simulate tab becoming hidden during sampling
+  const mock2 = makeMockMediaDeps();
+  const provider2 = FocusCamera.createCameraProvider({ navigator: mock2.nav, document: mock2.doc, window: mock2.win });
+  await provider2.start();
+  mock2.doc.hidden = true;
+  await provider2.sampleOnce();
+  assert.equal(provider2.getState().active, false);
+  assert.equal(mock2.track.stopped, true);
+});
+
+test('Phase 3: luma analyzer marks dark/covered frames unavailable and never falsely flags distraction', () => {
+  const dark = new Uint8ClampedArray(64 * 48 * 4).fill(5);
+  const darkRes = FocusCamera.analyzeLumaFrame(dark, 64, 48);
+  assert.equal(darkRes.available, false);
+  assert.equal(darkRes.lightingOk, false);
+
+  const flat = new Uint8ClampedArray(64 * 48 * 4).fill(140);
+  const flatRes = FocusCamera.analyzeLumaFrame(flat, 64, 48);
+  assert.equal(flatRes.available, true);
+  assert.equal(flatRes.faceLikelyPresent, false);
+
+  // Textured center region (simulating foreground presence)
+  const textured = new Uint8ClampedArray(64 * 48 * 4).fill(160);
+  for (let y = 12; y < 36; y++) {
+    for (let x = 20; x < 44; x++) {
+      const idx = (y * 64 + x) * 4;
+      const val = (x + y) % 2 === 0 ? 70 : 190;
+      textured[idx] = val; textured[idx + 1] = val; textured[idx + 2] = val; textured[idx + 3] = 255;
+    }
+  }
+  const texRes = FocusCamera.analyzeLumaFrame(textured, 64, 48);
+  assert.equal(texRes.available, true);
+  assert.equal(texRes.faceLikelyPresent, true);
+});
+
+test('Phase 3: zero network transmission calls exist in focus-camera.js or focus-intervention.js', () => {
+  const camSrc = fs.readFileSync(path.join(ROOT, 'scripts/focus-camera.js'), 'utf8');
+  const intSrc = fs.readFileSync(path.join(ROOT, 'scripts/focus-intervention.js'), 'utf8');
+  for (const [name, src] of [['focus-camera.js', camSrc], ['focus-intervention.js', intSrc]]) {
+    assert.ok(!/\bfetch\s*\(/.test(src), `${name} must not call fetch()`);
+    assert.ok(!/XMLHttpRequest/.test(src), `${name} must not use XMLHttpRequest`);
+    assert.ok(!/sendBeacon/.test(src), `${name} must not call sendBeacon`);
+    assert.ok(!/WebSocket/.test(src), `${name} must not open WebSockets`);
+  }
+  assert.ok(resolveStatic('/scripts/focus-camera.js'));
+  assert.ok(resolveStatic('/scripts/focus-intervention.js'));
+});
+
+test('Phase 3: Mode B visual signal integrates conservatively with FocusDecisionEngine', () => {
+  const suggestions = [];
+  const engine = FocusEngine.createEngine({ mode: 'camera', graceSeconds: 30 }, {
+    onSuggestionReady: (d) => suggestions.push(d)
+  });
+  let t = 100000;
+  engine.startSession(t);
+
+  // Unavailable visual signal (e.g. dark lighting) does NOT trigger at 30s
+  engine.updateContext({ visual: { available: false, likelyAway: true } }, t);
+  for (let i = 0; i < 15; i++) { t += 3000; engine.tick(t); }
+  assert.equal(suggestions.length, 0);
+
+  // Sustained available visual likelyAway beyond grace window triggers check-in
+  engine.updateContext({ visual: { available: true, likelyAway: true } }, t);
+  for (let i = 0; i < 12; i++) { t += 3000; engine.tick(t); }
+  assert.equal(suggestions.length, 1);
+  assert.equal(suggestions[0].mode, 'camera');
+});
+
+/* -------------------------------------------------------------------------- */
+/* Phase 4: Intervention UX & Return-to-Learning Context                      */
+/* -------------------------------------------------------------------------- */
+
+test('Phase 4: learning context store captures, peeks, and consumes exact study position', () => {
+  const store = FocusIntervention.createContextStore();
+  assert.equal(store.peek(), null);
+
+  store.capture({
+    tabId: 'tab-read',
+    lessonId: 'photosynthesis',
+    lessonTitle: 'Photosynthesis: The Green Leaf Factory',
+    scrollY: 420,
+    activeElementId: 'lessonSelect',
+    capturedAt: 123456
+  });
+
+  const peeked = store.peek();
+  assert.equal(peeked.tabId, 'tab-read');
+  assert.equal(peeked.lessonId, 'photosynthesis');
+  assert.equal(peeked.scrollY, 420);
+
+  const consumed = store.consume();
+  assert.equal(consumed.scrollY, 420);
+  assert.equal(store.peek(), null);
+});
+
+test('Phase 4: sample mini-game selector matches current lesson topic and falls back safely', () => {
+  assert.equal(FocusIntervention.pickSampleGame('Photosynthesis: The Green Leaf Factory').topicTitle, 'Photosynthesis');
+  assert.equal(FocusIntervention.pickSampleGame('Gravity and Why the Moon Orbits Earth').topicTitle, 'Gravity and Orbits');
+  assert.equal(FocusIntervention.pickSampleGame('Unrelated Topic').topicTitle, 'Active Learning Reset');
+});
+
+test('Phase 4: index.html contains camera consent modal, persistent stop banner, game modal, and all 5 prompt actions', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  for (const id of [
+    'cameraActiveBanner',
+    'btnTopbarStopCamera',
+    'btnStartCameraFocus',
+    'btnStopCameraFocus',
+    'cameraConsentModal',
+    'focusGameModal',
+    'btnFocusGameReturn',
+    'btnFocusSuggestGame',
+    'btnFocusSuggestBreak',
+    'btnFocusSuggestExplain',
+    'btnFocusSuggestContinue',
+    'btnFocusSuggestMute'
+  ]) {
+    assert.ok(html.includes(`id="${id}"`), `index.html must contain #${id}`);
+  }
+});

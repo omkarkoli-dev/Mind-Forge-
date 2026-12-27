@@ -259,6 +259,18 @@
       btnWipeAllData: document.getElementById('btnWipeAllData'),
       btnResetDefaults: document.getElementById('btnResetDefaults'),
       btnSaveProfile: document.getElementById('btnSaveProfile'),
+      focusModeCards: document.querySelectorAll('.focus-mode-card'),
+      selectFocusIntervention: document.getElementById('selectFocusIntervention'),
+      selectFocusSensitivity: document.getElementById('selectFocusSensitivity'),
+      selectUserAgeGroup: document.getElementById('selectUserAgeGroup'),
+      guardianConsentRow: document.getElementById('guardianConsentRow'),
+      chkGuardianConsent: document.getElementById('chkGuardianConsent'),
+      dpdpConsentStatus: document.getElementById('dpdpConsentStatus'),
+      btnOpenPrivacyModal: document.getElementById('btnOpenPrivacyModal'),
+      btnHomePrivacy: document.getElementById('btnHomePrivacy'),
+      privacyPolicyModal: document.getElementById('privacyPolicyModal'),
+      btnClosePrivacyModal: document.getElementById('btnClosePrivacyModal'),
+      btnAcceptPrivacyModal: document.getElementById('btnAcceptPrivacyModal'),
 
       // Brain Break Modal
       breakModal: document.getElementById('breakModal'),
@@ -2106,8 +2118,43 @@ A DIMM is a compact circuit board containing RAM chips that snaps directly into 
       dom.siteAccessPinBadge.style.color = sec.pinRequired ? 'var(--warn)' : '';
     }
 
+    // 5. Focus & Privacy + Indian DPDP Age/Guardian Consent
+    const focus = (profile && profile.focus) || { mode: 'browser', intervention: 'ask', sensitivity: 'balanced' };
+    if (dom.focusModeCards && dom.focusModeCards.length) {
+      dom.focusModeCards.forEach((card) => {
+        const isSelected = card.getAttribute('data-focus-mode') === focus.mode;
+        card.classList.toggle('active', isSelected);
+        card.setAttribute('aria-checked', String(isSelected));
+      });
+    }
+    if (dom.selectFocusIntervention) dom.selectFocusIntervention.value = focus.intervention || 'ask';
+    if (dom.selectFocusSensitivity) dom.selectFocusSensitivity.value = focus.sensitivity || 'balanced';
+
+    const consent = (profile && profile.privacyConsent) || { ageGroup: 'unset', guardianConfirmed: false };
+    if (dom.selectUserAgeGroup) dom.selectUserAgeGroup.value = consent.ageGroup || 'unset';
+    if (dom.chkGuardianConsent) dom.chkGuardianConsent.checked = Boolean(consent.guardianConfirmed);
+    updateGuardianConsentVisibility();
+
     updateApiKeyBadge();
     updateHeaderPillLabels(profile);
+  }
+
+  function updateGuardianConsentVisibility() {
+    if (!dom.selectUserAgeGroup || !dom.guardianConsentRow) return;
+    const ageVal = dom.selectUserAgeGroup.value;
+    const isMinor = ageVal === 'under_18';
+    dom.guardianConsentRow.style.display = isMinor ? 'flex' : 'none';
+    if (dom.dpdpConsentStatus) {
+      if (isMinor && dom.chkGuardianConsent && dom.chkGuardianConsent.checked) {
+        dom.dpdpConsentStatus.textContent = 'Parent/guardian confirmation recorded locally on this device.';
+      } else if (isMinor) {
+        dom.dpdpConsentStatus.textContent = 'Parent/guardian confirmation recommended before using optional focus features.';
+      } else if (ageVal === 'adult_18_plus') {
+        dom.dpdpConsentStatus.textContent = 'Adult learner/educator selected. All preferences remain local on this device.';
+      } else {
+        dom.dpdpConsentStatus.textContent = '';
+      }
+    }
   }
 
   function saveProfileModal() {
@@ -2132,6 +2179,33 @@ A DIMM is a compact circuit board containing RAM chips that snaps directly into 
       lineHeight: parseFloat(dom.sliderLineHeight?.value || '1.85'),
       wordSpacing: parseFloat(dom.sliderWordSpacing?.value || '0.28'),
       hasOnboarded: true
+    };
+
+    // Determine selected Focus & Privacy mode
+    let selectedFocusMode = 'browser';
+    if (dom.focusModeCards && dom.focusModeCards.length) {
+      dom.focusModeCards.forEach((card) => {
+        if (card.classList.contains('active')) {
+          selectedFocusMode = card.getAttribute('data-focus-mode') || 'browser';
+        }
+      });
+    }
+    const selectedSens = dom.selectFocusSensitivity ? dom.selectFocusSensitivity.value : 'balanced';
+    const graceMap = { low: 75, balanced: 45, high: 30 };
+    updates.focus = {
+      mode: selectedFocusMode,
+      intervention: dom.selectFocusIntervention ? dom.selectFocusIntervention.value : 'ask',
+      sensitivity: selectedSens,
+      graceSeconds: graceMap[selectedSens] || 45
+    };
+
+    // Save Indian DPDP age & guardian consent confirmation
+    const selectedAge = dom.selectUserAgeGroup ? dom.selectUserAgeGroup.value : 'unset';
+    updates.privacyConsent = {
+      ageGroup: selectedAge,
+      guardianConfirmed: selectedAge === 'under_18' && Boolean(dom.chkGuardianConsent && dom.chkGuardianConsent.checked),
+      policyVersion: '1.0-IN',
+      policyAcceptedAt: Date.now()
     };
 
     // Save profile updates (the key is saved first so the status chip updates once)
@@ -2293,6 +2367,37 @@ A DIMM is a compact circuit board containing RAM chips that snaps directly into 
         }
       });
     };
+
+    if (dom.focusModeCards && dom.focusModeCards.length) {
+      dom.focusModeCards.forEach((card) => {
+        activate(card, () => {
+          dom.focusModeCards.forEach((c) => {
+            c.classList.remove('active');
+            c.setAttribute('aria-checked', 'false');
+          });
+          card.classList.add('active');
+          card.setAttribute('aria-checked', 'true');
+        });
+      });
+    }
+
+    if (dom.selectUserAgeGroup) {
+      dom.selectUserAgeGroup.addEventListener('change', updateGuardianConsentVisibility);
+    }
+    if (dom.chkGuardianConsent) {
+      dom.chkGuardianConsent.addEventListener('change', updateGuardianConsentVisibility);
+    }
+
+    const openPrivacyModal = () => {
+      if (dom.privacyPolicyModal) openDialog(dom.privacyPolicyModal);
+    };
+    const closePrivacyModal = () => {
+      if (dom.privacyPolicyModal) closeDialog(dom.privacyPolicyModal);
+    };
+    if (dom.btnOpenPrivacyModal) dom.btnOpenPrivacyModal.addEventListener('click', openPrivacyModal);
+    if (dom.btnHomePrivacy) dom.btnHomePrivacy.addEventListener('click', openPrivacyModal);
+    if (dom.btnClosePrivacyModal) dom.btnClosePrivacyModal.addEventListener('click', closePrivacyModal);
+    if (dom.btnAcceptPrivacyModal) dom.btnAcceptPrivacyModal.addEventListener('click', closePrivacyModal);
 
     dom.themeCards.forEach(card => {
       activate(card, () => {

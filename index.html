@@ -138,6 +138,11 @@
         </h1>
         <div class="topbar-right">
           <span class="chip pacer-chip" id="sessionStatusText" title="The pacer line at the top fills over 20 minutes">Pacer on</span>
+          <span class="camera-active-banner" id="cameraActiveBanner" role="status" aria-live="polite" aria-hidden="true" style="display:none;">
+            <span class="camera-live-dot" aria-hidden="true"></span>
+            <span>Camera-assisted focus is on (local)</span>
+            <button type="button" id="btnTopbarStopCamera" class="btn btn-comfort btn-sm camera-stop-btn">Stop camera</button>
+          </span>
           <button type="button" id="apiKeyBadge" class="chip chip-demo" title="Offline lessons are showing. Click for details or add your own free Gemini key in My profile.">
             <span class="dot"></span><span>Offline demo</span>
           </button>
@@ -272,6 +277,7 @@
             <span class="chip chip-demo" id="homeAiChip"><span class="dot"></span><span>Offline demo</span></span>
             <span id="homeAiText">AI is off, so you are seeing the built-in lessons.</span>
             <button type="button" class="btn btn-quiet btn-sm" id="btnHomeProfile">Open My profile</button>
+            <button type="button" class="btn btn-quiet btn-sm" id="btnHomePrivacy">Privacy &amp; India Data Rights</button>
           </p>
 
           </div>
@@ -1056,6 +1062,99 @@
         <button type="button" id="btnWipeAllData" class="btn btn-comfort btn-sm"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span>Remove key and erase all data on this device</span></button>
       </section>
 
+      <section class="modal-section" id="sectionFocusPrivacy" aria-labelledby="headingStepFocus">
+        <h3 id="headingStepFocus">4. Focus &amp; Privacy</h3>
+        <p class="modal-lead" style="margin-bottom:12px;">
+          Choose how MindForge supports your focus. You can change this at any time. MindForge is a supportive learning tool, not a medical or ADHD diagnostic device.
+        </p>
+
+        <div class="focus-mode-grid" id="focusModeGroup" role="radiogroup" aria-label="Focus support mode">
+          <div class="focus-mode-card active" id="focusCardBrowser" data-focus-mode="browser" role="radio" aria-checked="true" tabindex="0">
+            <div class="focus-mode-head">
+              <span class="focus-mode-title">A. Privacy-first</span>
+              <span class="focus-mode-pill">No camera &middot; Default</span>
+              <span class="focus-selected-badge" aria-hidden="true">Selected</span>
+            </div>
+            <p class="focus-mode-desc">Uses limited browser activity signals (tab visibility, window focus, and in-app learning activity). Cannot detect other apps or phone use. Does not use facial tracking.</p>
+          </div>
+
+          <div class="focus-mode-card" id="focusCardCamera" data-focus-mode="camera" role="radio" aria-checked="false" tabindex="0">
+            <div class="focus-mode-head">
+              <span class="focus-mode-title">B. Camera-assisted</span>
+              <span class="focus-mode-pill">Optional on-device signals</span>
+              <span class="focus-selected-badge" aria-hidden="true">Selected</span>
+            </div>
+            <p class="focus-mode-desc">Uses local face-presence and head-position estimates only after you explicitly start it. Video is never recorded, saved, or uploaded. Estimates limited visual signals and cannot reliably tell whether you are paying attention.</p>
+            <div class="focus-camera-controls">
+              <div class="toolbar" style="margin-top:6px;">
+                <button type="button" id="btnStartCameraFocus" class="btn btn-comfort btn-sm btn-primary">Start camera-assisted mode</button>
+                <button type="button" id="btnStopCameraFocus" class="btn btn-comfort btn-sm camera-stop-btn" style="display:none;">Stop camera</button>
+              </div>
+              <p class="field-hint" id="cameraFocusStatusText" role="status" style="margin:6px 0 0;">Camera is currently off. Choosing this card alone will not turn your camera on.</p>
+            </div>
+          </div>
+
+          <div class="focus-mode-card" id="focusCardManual" data-focus-mode="manual" role="radio" aria-checked="false" tabindex="0">
+            <div class="focus-mode-head">
+              <span class="focus-mode-title">C. Manual mode</span>
+              <span class="focus-mode-pill">No automatic monitoring</span>
+              <span class="focus-selected-badge" aria-hidden="true">Selected</span>
+            </div>
+            <p class="focus-mode-desc">Turns off automatic focus checks completely. You choose when to take a brain break or start a learning activity.</p>
+            <div class="toolbar" style="margin-top:6px;">
+              <button type="button" id="btnManualQuickGame" class="btn btn-comfort btn-sm">Try a quick mini-game</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="focus-prefs-row">
+          <div class="field-stack">
+            <label for="selectFocusIntervention">When MindForge notices possible disengagement</label>
+            <select id="selectFocusIntervention" class="btn-comfort">
+              <option value="ask">Ask me / gentle suggestion (Default)</option>
+              <option value="game">Suggest a relevant learning mini-game</option>
+              <option value="break">Suggest a 2-minute brain break</option>
+              <option value="reminder">Show a gentle focus reminder</option>
+              <option value="none">Do not interrupt me</option>
+            </select>
+            <p class="field-hint">Games never open automatically. You always choose what happens next.</p>
+          </div>
+
+          <div class="field-stack">
+            <label for="selectFocusSensitivity">Check-in sensitivity</label>
+            <select id="selectFocusSensitivity" class="btn-comfort">
+              <option value="low">Low (fewer check-ins)</option>
+              <option value="balanced">Balanced (Default)</option>
+              <option value="high">High (sooner check-ins)</option>
+            </select>
+            <p class="field-hint">Changes how readily a gentle check-in may appear; does not measure clinical attention.</p>
+          </div>
+        </div>
+
+        <div class="dpdp-consent-box" id="dpdpConsentBox">
+          <div class="dpdp-consent-head">
+            <strong>Age &amp; Guardian Consent (India — DPDP Act, 2023)</strong>
+            <button type="button" id="btnOpenPrivacyModal" class="btn btn-comfort btn-sm">Read Privacy Policy</button>
+          </div>
+          <p class="field-hint" style="margin:6px 0 10px;">
+            Under India's Digital Personal Data Protection Act, 2023, students under 18 require parent or lawful guardian consent for personal data processing. MindForge stores preferences locally on this device only and never tracks or profiles children.
+          </p>
+          <div class="field-stack" style="margin-bottom:8px;">
+            <label for="selectUserAgeGroup">Learner age group</label>
+            <select id="selectUserAgeGroup" class="btn-comfort">
+              <option value="unset">Prefer not to say / Not set</option>
+              <option value="under_18">Under 18 (Student / Child under Indian law)</option>
+              <option value="adult_18_plus">18 or older (Adult / Parent / Teacher)</option>
+            </select>
+          </div>
+          <label class="checkbox-row" id="guardianConsentRow" for="chkGuardianConsent" style="display:none;">
+            <input id="chkGuardianConsent" type="checkbox">
+            <span>I am the parent or lawful guardian of this student, I have read the <a href="privacy.html" target="_blank" rel="noopener">MindForge Privacy Policy</a>, and I consent to local-only focus support on this device.</span>
+          </label>
+          <p class="field-hint" id="dpdpConsentStatus" role="status" style="margin-top:8px;"></p>
+        </div>
+      </section>
+
       <div class="modal-actions">
         <button type="button" id="btnResetDefaults" class="btn btn-comfort spread">Reset to recommended</button>
         <button type="button" id="btnSaveProfile" class="btn btn-comfort btn-primary">Save and apply</button>
@@ -1287,7 +1386,105 @@
     </div>
   </div>
 
+  <!-- Privacy Policy & India Data Rights Modal -->
+  <div id="privacyPolicyModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="privacyModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-wide">
+      <div class="modal-head">
+        <div>
+          <h2 id="privacyModalTitle" class="modal-title">Privacy Policy &amp; India Data Rights</h2>
+          <p class="modal-lead" style="margin:4px 0 0;">Aligned with India's Digital Personal Data Protection Act, 2023 (DPDP Act) and IT Act, 2000.</p>
+        </div>
+        <button type="button" id="btnClosePrivacyModal" class="modal-close-btn" aria-label="Close">&times;</button>
+      </div>
+      <div class="policy-modal-body">
+        <div class="policy-callout" role="note">
+          <strong>Not a medical device:</strong> MindForge supports learning and accessibility. It does not diagnose ADHD, compute clinical attention scores, or replace professional medical or legal advice.
+        </div>
+        <h4>1. Local-first storage &amp; zero tracking</h4>
+        <p>Your reading preferences, Focus &amp; Privacy mode, saved reports, and badges stay in your browser on this device. MindForge uses zero third-party ads or behavioural trackers.</p>
+        <h4>2. Focus support modes</h4>
+        <p><strong>Mode A (Privacy-first, default)</strong> uses only browser visibility, window focus, and in-app activity timestamps—no camera, no keystroke logging, and no phone detection. <strong>Mode B (Camera-assisted)</strong> is off by default, requires explicit opt-in, processes frames strictly on-device, and never records or uploads video or facial landmarks. <strong>Manual mode</strong> turns automatic checks off completely.</p>
+        <h4>3. Children under 18 (Section 9, DPDP Act 2023)</h4>
+        <p>In India, individuals under 18 require verifiable parent or lawful guardian consent. MindForge never undertakes behavioural tracking, profiling, or targeted advertising directed at children.</p>
+        <h4>4. Your rights (Access, Correction, Erasure, Withdrawal, Grievance)</h4>
+        <p>You can change modes, withdraw consent, or erase all locally stored data at any time in <strong>My profile</strong>. Read the complete policy—including Grievance Officer details—on the dedicated Privacy Policy page.</p>
+      </div>
+      <div class="modal-actions">
+        <a href="privacy.html" target="_blank" rel="noopener" class="btn btn-comfort spread">Open full Privacy Policy page</a>
+        <button type="button" id="btnAcceptPrivacyModal" class="btn btn-comfort btn-primary">Got it</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pre-permission Camera Consent Dialog (Phase 3) -->
+  <div id="cameraConsentModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="cameraConsentTitle" aria-hidden="true">
+    <div class="modal-dialog modal-small">
+      <div class="modal-head">
+        <h2 id="cameraConsentTitle" class="modal-title">Start camera-assisted focus?</h2>
+        <button type="button" id="btnCloseCameraConsentModal" class="modal-close-btn" aria-label="Close">&times;</button>
+      </div>
+      <p class="modal-lead">Before your browser asks for camera permission, here is exactly how Mode B works:</p>
+      <ul class="policy-list" style="font-size:.9rem;">
+        <li><strong>Strictly on your device:</strong> Frames are checked locally in memory for coarse presence only, then discarded immediately.</li>
+        <li><strong>Zero recording or upload:</strong> Video and audio are never recorded, saved, or sent to Gemini or any server.</li>
+        <li><strong>No identity or medical claims:</strong> No face recognition, no emotion detection, and no ADHD diagnosis.</li>
+        <li><strong>Full control:</strong> Camera stops automatically if you switch tabs or press the always-visible <strong>Stop camera</strong> button. You can also revoke permission in your browser settings anytime.</li>
+      </ul>
+      <div class="modal-actions">
+        <button type="button" id="btnCancelCameraConsent" class="btn btn-comfort">Keep camera off</button>
+        <button type="button" id="btnConfirmCameraConsent" class="btn btn-comfort btn-primary">Allow &amp; start camera</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Student-Controlled Quick Focus Mini-Game Modal (Phase 4 & 5) -->
+  <div id="focusGameModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="focusGameModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-wide">
+      <div class="modal-head">
+        <div>
+          <h2 id="focusGameModalTitle" class="modal-title">Quick Brain Reset</h2>
+          <p id="focusGameInstructions" class="modal-lead" style="margin:4px 0 0;">Pick the best answer. No timer, no penalty.</p>
+        </div>
+        <button type="button" id="btnCloseFocusGameModal" class="modal-close-btn" aria-label="Close and return to learning">&times;</button>
+      </div>
+      <div class="toolbar" style="justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+        <div class="tool-group" role="group" aria-label="Mini-game template">
+          <button type="button" class="btn btn-comfort btn-sm focus-tpl-btn active" data-game-template="multiple-choice" aria-pressed="true">Multiple choice</button>
+          <button type="button" class="btn btn-comfort btn-sm focus-tpl-btn" data-game-template="concept-match" aria-pressed="false">Concept match</button>
+          <button type="button" class="btn btn-comfort btn-sm focus-tpl-btn" data-game-template="fill-blanks" aria-pressed="false">Fill in the blanks</button>
+        </div>
+        <button type="button" id="btnFocusGameRefresh" class="btn btn-comfort btn-sm" title="Generate or reload fresh questions">New questions</button>
+      </div>
+      <div class="toolbar" style="justify-content:space-between; margin-bottom:12px;">
+        <span id="focusGameProgress" class="badge-tag">Question 1 of 2</span>
+        <span id="focusGameSourceBadge" class="text-subtle" style="font-size:.82rem;">Built-in offline reset</span>
+      </div>
+      <div id="focusGameBody" class="focus-game-body"></div>
+      <div class="modal-actions" style="margin-top:18px;">
+        <button type="button" id="btnFocusGameReturn" class="btn btn-comfort spread">Return to learning</button>
+        <button type="button" id="btnFocusGameNext" class="btn btn-comfort btn-primary" style="display:none;">Next question</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Non-blocking Adaptive Focus Check-in Prompt (Phases 2 & 4) -->
+  <aside id="focusCheckinPrompt" class="focus-checkin-prompt" role="region" aria-label="Focus support check-in" aria-live="polite" aria-hidden="true">
+    <div class="focus-checkin-head">
+      <strong id="focusCheckinTitle">Would a quick reset help?</strong>
+      <button type="button" id="btnFocusCheckinClose" class="focus-checkin-close" aria-label="Dismiss focus check-in">&times;</button>
+    </div>
+    <p id="focusCheckinDesc" class="focus-checkin-desc">Choose what would help you continue learning.</p>
+    <div class="focus-checkin-actions">
+      <button type="button" id="btnFocusSuggestGame" class="btn btn-comfort btn-sm btn-primary">Try a mini-game</button>
+      <button type="button" id="btnFocusSuggestBreak" class="btn btn-comfort btn-sm btn-emerald">Take a brain break</button>
+      <button type="button" id="btnFocusSuggestExplain" class="btn btn-comfort btn-sm">Explain this again</button>
+      <button type="button" id="btnFocusSuggestContinue" class="btn btn-comfort btn-sm">I'm focused, continue</button>
+      <button type="button" id="btnFocusSuggestMute" class="btn btn-quiet btn-sm">Don't interrupt me</button>
+    </div>
+  </aside>
+
   <script src="scripts/ui.js"></script>
+  <script src="scripts/focus-engine.js"></script>
   <script src="scripts/storage.js"></script>
   <script src="scripts/demo-data.js"></script>
   <script src="scripts/gemini-service.js"></script>
@@ -1296,6 +1493,11 @@
   <script src="scripts/creative-studio.js"></script>
   <script src="scripts/brain-gym.js"></script>
   <script src="scripts/app.js"></script>
+  <script src="scripts/focus-camera.js"></script>
+  <script src="scripts/focus-game-service.js"></script>
+  <script src="scripts/focus-game-runner.js"></script>
+  <script src="scripts/focus-intervention.js"></script>
+  <script src="scripts/focus-signals.js"></script>
 </body>
 
 </html>

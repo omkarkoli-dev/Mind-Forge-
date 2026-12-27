@@ -10,7 +10,7 @@
  * Bump VERSION whenever you change CORE_ASSETS. Old caches are deleted on activate.
  */
 
-const VERSION = 'mindforge-2.2.5';
+const VERSION = 'mindforge-3.0.0';
 const SHELL_CACHE = VERSION + '-shell';
 const RUNTIME_CACHE = VERSION + '-runtime';
 const NETWORK_TIMEOUT_MS = 4000;
@@ -18,12 +18,14 @@ const NETWORK_TIMEOUT_MS = 4000;
 const CORE_ASSETS = [
   './',
   './index.html',
+  './privacy.html',
   './manifest.json',
   './styles/mindforge.css',
   './styles/fonts/OpenDyslexic-Regular.woff',
   './styles/fonts/OpenDyslexic-Bold.woff',
   './scripts/boot.js',
   './scripts/ui.js',
+  './scripts/focus-engine.js',
   './scripts/storage.js',
   './scripts/demo-data.js',
   './scripts/gemini-service.js',
@@ -32,6 +34,11 @@ const CORE_ASSETS = [
   './scripts/creative-studio.js',
   './scripts/brain-gym.js',
   './scripts/app.js',
+  './scripts/focus-camera.js',
+  './scripts/focus-game-service.js',
+  './scripts/focus-game-runner.js',
+  './scripts/focus-intervention.js',
+  './scripts/focus-signals.js',
   './icons/icon.svg',
   './icons/favicon.svg',
   './icons/favicon-32.png',

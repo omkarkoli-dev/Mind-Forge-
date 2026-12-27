@@ -1195,3 +1195,331 @@ label, .control-label { font-size: .9rem; font-weight: 500; }
 .checkbox-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: .9rem; line-height: 1.45; color: var(--ink-muted); cursor: pointer; }
 .checkbox-row input[type="checkbox"] { width: 18px; height: 18px; flex: none; accent-color: var(--brand); cursor: pointer; }
 .turnstile-wrap { display: flex; align-items: center; justify-content: center; min-height: 70px; margin: 12px 0; }
+
+/* ---------- 17. Adaptive Focus & Privacy (V3 Phases 1 & 2) ---------- */
+.focus-mode-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.focus-mode-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 2px solid var(--line);
+  cursor: pointer;
+  transition: border-color .16s var(--ease), background .16s var(--ease), box-shadow .16s var(--ease);
+}
+.focus-mode-card:hover {
+  border-color: var(--brand);
+  box-shadow: var(--shadow-sm);
+}
+.focus-mode-card:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+.focus-mode-card.active {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand-soft) 55%, var(--surface));
+  box-shadow: var(--shadow-sm);
+}
+.focus-mode-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.focus-mode-title {
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--ink);
+}
+.focus-mode-pill {
+  font-size: .76rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink-muted);
+  border: 1px solid var(--line);
+}
+.focus-selected-badge {
+  display: none;
+  margin-left: auto;
+  font-size: .75rem;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--brand);
+  color: var(--brand-ink);
+}
+.focus-mode-card.active .focus-selected-badge {
+  display: inline-block;
+}
+.focus-mode-desc {
+  margin: 0;
+  font-size: .88rem;
+  line-height: 1.55;
+  color: var(--ink-muted);
+}
+.focus-camera-phase-note {
+  margin-top: 4px;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: .82rem;
+  line-height: 1.45;
+  border: 1px solid color-mix(in srgb, var(--warn) 30%, transparent);
+}
+.focus-prefs-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.focus-prefs-row select {
+  width: 100%;
+  max-width: 100%;
+}
+.dpdp-consent-box {
+  padding: 14px 16px;
+  border-radius: var(--r-md);
+  background: var(--raised);
+  border: 1.5px solid var(--line);
+}
+.dpdp-consent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.policy-callout {
+  padding: 12px 14px;
+  border-radius: var(--r-sm);
+  background: var(--warn-soft);
+  color: var(--ink);
+  border-left: 4px solid var(--warn);
+  margin: 12px 0 16px;
+  font-size: .9rem;
+  line-height: 1.55;
+}
+.policy-modal-body h4 {
+  margin: 14px 0 4px;
+  font-size: .98rem;
+}
+.policy-modal-body p {
+  margin: 0 0 8px;
+  font-size: .9rem;
+  line-height: 1.55;
+  color: var(--ink-muted);
+}
+.policy-page-shell {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 20px 16px 48px;
+}
+.policy-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.policy-main h1 {
+  margin-top: 0;
+  font-size: 1.55rem;
+}
+.policy-main h2 {
+  margin: 22px 0 8px;
+  font-size: 1.15rem;
+}
+.policy-list {
+  padding-left: 1.35em;
+  margin: 0 0 12px;
+}
+.policy-list li {
+  margin-bottom: 8px;
+  line-height: 1.65;
+}
+
+/* Non-blocking Focus Check-in Prompt */
+.focus-checkin-prompt {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 950;
+  width: min(370px, calc(100vw - 28px));
+  padding: 16px 18px;
+  border-radius: var(--r-md);
+  background: var(--raised);
+  border: 2px solid var(--brand);
+  box-shadow: var(--shadow-lg);
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+}
+.focus-checkin-prompt.active {
+  display: flex;
+}
+.focus-checkin-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.focus-checkin-close {
+  background: none;
+  border: none;
+  color: var(--ink-muted);
+  font-size: 1.35rem;
+  line-height: 1;
+  padding: 4px 8px;
+  cursor: pointer;
+  border-radius: var(--r-sm);
+}
+.focus-checkin-close:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.focus-checkin-desc {
+  margin: 0;
+  font-size: .9rem;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+.focus-checkin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 760px) {
+  .focus-checkin-prompt {
+    left: 14px;
+    right: 14px;
+    bottom: 76px;
+    width: auto;
+  }
+}
+
+/* ---------- 18. Mode B Camera Indicator & Phase 4 Mini-Game Modal ---------- */
+.camera-active-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 5px 12px;
+  border-radius: 999px;
+  background: var(--ok-soft);
+  color: var(--ink);
+  border: 1.5px solid var(--ok);
+  font-size: .82rem;
+  font-weight: 600;
+}
+.camera-live-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ok);
+  flex: none;
+}
+.camera-stop-btn {
+  border-color: var(--bad);
+  color: var(--bad);
+  background: var(--surface);
+  font-weight: 600;
+}
+.camera-stop-btn:hover {
+  background: var(--bad-soft);
+}
+.focus-game-body {
+  padding: 14px 16px;
+  border-radius: var(--r-md);
+  background: var(--raised);
+  border: 1.5px solid var(--line);
+}
+.focus-game-prompt {
+  margin: 0 0 14px;
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.55;
+}
+.focus-game-choices {
+  display: grid;
+  gap: 10px;
+}
+.focus-game-choice {
+  justify-content: flex-start;
+  text-align: left;
+  width: 100%;
+  padding: 12px 14px;
+}
+.focus-game-choice.is-correct {
+  border-color: var(--ok);
+  background: var(--ok-soft);
+  color: var(--ink);
+  font-weight: 600;
+}
+.focus-game-choice.is-picked {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  color: var(--ink);
+}
+.focus-game-feedback {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  border-left: 4px solid var(--brand);
+  font-size: .92rem;
+  line-height: 1.55;
+}
+.focus-game-done {
+  text-align: left;
+  padding: 8px 4px;
+}
+.focus-game-done h3 {
+  margin: 0 0 6px;
+}
+.focus-game-done p {
+  margin: 0;
+  color: var(--ink-muted);
+}
+
+/* ---------- 19. Phase 5 Game Templates & Reduced-Motion Support ---------- */
+.focus-match-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.focus-match-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.focus-tpl-btn.active {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--ink);
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .focus-match-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .focus-mode-card,
+  .focus-checkin-prompt,
+  .focus-game-choice {
+    transition: none !important;
+    animation: none !important;
+  }
+}
